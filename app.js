@@ -126,7 +126,7 @@ function script(s) {
     if (tab === 'script') body.replaceChildren(...rich(s.text), s.note ? el('p', { class: 'dim' }, 'On screen: ' + s.note) : '');
     else body.replaceChildren(text, el('p', { class: 'dim' }, 'This goes on Instagram with the reel. Tap to edit. You can still change it before it posts.'));
   };
-  let bar = el('div'); c.append(el('p', { class: 'dim' }, `${s.date === day(new Date()) ? 'Today' : date(s.date)} · Trick ${pad(s.n)}`), el('h2', {}, s.title), bar, body); paint();
+  let bar = el('div'); c.append(el('p', { class: 'dim' }, `${s.date === day(new Date()) ? 'Today' : date(s.date)} · Trick ${pad(s.n)}`, s.done && el('span', { class: 'pill vi', style: 'margin-left:10px' }, 'Filmed')), el('h2', {}, s.title), bar, body); paint();
   const row = el('div', { class: 'row' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')));
   if (!up) row.append(...picker('Upload video', () => ({ title: `Trick ${pad(s.n)} ${s.title}`, notes: notes.value, lang: lang.value, script: s.n, caption: text.value.trim() })));
   c.append(el('div', { class: 'dock' }, row), el('details', {}, el('summary', {}, 'Notes and language'), el('div', { class: 'txt' }, el('label', {}, 'Notes for the edit', notes), el('label', {}, 'Language you speak', lang))), ib('check', s.done ? 'Not filmed yet' : 'Mark as filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'), 'quiet'));
@@ -171,9 +171,9 @@ const more = v => [v.save && !BUSY.includes(v.status) && v.status !== 'manual' &
 let list = 'todo';
 const SCREEN = {
   today() {
-    const need = S.videos.filter(v => NEED.includes(v.status)), busy = S.videos.filter(v => BUSY.includes(v.status) || v.status === 'posting'), s = S.scripts.find(x => !x.done), n = new Date();
-    return [head(need.length ? 'Waiting for you' : 'Ready to film', n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), gear()), setup(), ...need.map(big), progress(),
-      ...busy.map(v => el('button', { type: 'button', class: 'card live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))), need.length || busy.length ? el('h2', { class: 'gap' }, 'Next to film') : null, s ? script(s) : el('p', { class: 'empty' }, 'Every script is filmed. Ask Claude for the next batch.')];
+    const need = S.videos.filter(v => NEED.includes(v.status)), busy = S.videos.filter(v => BUSY.includes(v.status) || v.status === 'posting'), n = new Date(), s = S.scripts.find(x => x.date === day(n));   // only today's script, filmed or not; the next one comes on its own day
+    return [head(need.length ? 'Waiting for you' : s?.done ? 'Filmed for today' : 'Ready to film', n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), gear()), setup(), ...need.map(big), progress(),
+      ...busy.map(v => el('button', { type: 'button', class: 'card live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))), need.length || busy.length ? el('h2', { class: 'gap' }, s?.done ? 'Filmed today' : 'Today\'s script') : null, s ? script(s) : el('p', { class: 'empty' }, 'No script is planned for today. Pick one in Scripts, or ask Claude for more.')];
   },
   scripts() {
     const s = open != null && S.scripts.find(x => x.n === open), n = S.scripts.filter(x => x.done).length; if (s) return [back('scripts', 'Scripts'), progress(), script(s)];
@@ -192,7 +192,7 @@ const SCREEN = {
   }
 };
 function draw() {
-  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open), sig = JSON.stringify([view, open, list, up?.title, up?.stopped, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => x.done), S.mac, S.insta, S.time], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open), sig = JSON.stringify([day(new Date()), view, open, list, up?.title, up?.stopped, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => x.done), S.mac, S.insta, S.time], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
   const n = S.videos.filter(x => NEED.includes(x.status)).length; $('nav').hidden = false; document.body.classList.toggle('deep', !!v && ['review', 'approved'].includes(v.status));
