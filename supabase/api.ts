@@ -1,0 +1,191 @@
+// PROMPTOPIA Studio API. One function: the phone app, the Mac and the minute timer all call it.
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import webpush from "npm:web-push@3.6.7";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const media = db.storage.from("media");
+const IG = "https://graph.instagram.com";
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-key", "access-control-max-age": "86400" };
+const PART = 8 * 1024 * 1024, MAX = 600 * 1024 * 1024;
+
+class Bad extends Error { constructor(m: string, public code = 400) { super(m); } }
+// deno-lint-ignore no-explicit-any
+type Row = any;
+const ok = <T>(r: { data: T; error: unknown }): T => { if (r.error) throw new Error(JSON.stringify(r.error)); return r.data; };
+const now = () => new Date().toISOString();
+const str = (x: unknown, n: number) => String(x ?? "").trim().slice(0, n);
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const get = async (k: string) => (ok(await db.from("settings").select("v").eq("k", k).maybeSingle()) as Row)?.v;
+const set = async (k: string, v: unknown) => { ok(await db.from("settings").upsert({ k, v })); };
+const video = async (id: unknown): Promise<Row> => {
+  if (!/^[0-9a-f-]{36}$/.test(String(id))) throw new Bad("Video not found", 404);
+  const v = ok(await db.from("videos").select().eq("id", id).maybeSingle()); if (!v) throw new Bad("Video not found", 404); return v;
+};
+// changes a row only if it is still in one of the expected states
+const move = async (id: string, from: string[], to: Row): Promise<Row> => {
+  const r = ok(await db.from("videos").update({ ...to, updated_at: now() }).eq("id", id).in("status", from).select()) as Row[];
+  if (!r.length) throw new Bad("That is no longer possible. The page will refresh.", 409); return r[0];
+};
+const link = async (p: string | null, s: number, download?: string) => p ? (await media.createSignedUrl(p, s, download ? { download } : undefined)).data?.signedUrl ?? null : null;
+
+const upUrl = async (p: string) => ok(await media.createSignedUploadUrl(p, { upsert: true }))!.signedUrl;
+
+// ---------- notifications ----------
+async function vapid() {
+  let k = await get("vapid");
+  if (!k) { await db.from("settings").insert({ k: "vapid", v: webpush.generateVAPIDKeys() }); k = await get("vapid"); }
+  return k as { publicKey: string; privateKey: string };
+}
+async function notify(title: string, body: string, id = "") {
+  const k = await vapid(), subs = ok(await db.from("subs").select()) as Row[]; let sent = 0;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const d = webpush.generateRequestDetails(s.sub, JSON.stringify({ title, body, id }), { vapidDetails: { subject: "https://github.com/devai-shrey", ...k }, TTL: 86400, urgency: "high" });
+      const r = await fetch(d.endpoint, { method: "POST", headers: d.headers as Row, body: d.body as Row }); await r.body?.cancel();
+      if (r.ok) sent++; else if (r.status === 404 || r.status === 410) await db.from("subs").delete().eq("endpoint", s.endpoint); else console.error("push", r.status);
+    } catch (e) { console.error("push", String(e)); }
+  }));
+  return sent;
+}
+
+// ---------- Instagram ----------
+async function token() {
+  const env = Deno.env.get("INSTAGRAM_TOKEN")?.trim(); if (!env) return null;
+  const from = await sha(env), t = await get("ig_token");
+  if (t?.from === from) return t.token as string;            // a refreshed copy of the token that was entered
+  await set("ig_token", { from, token: env, at: 0 }); return env;
+}
+async function ig(path: string, params: Row, method = "GET") {
+  const t = await token(); if (!t) throw new Error("Instagram is not connected");
+  const q = new URLSearchParams({ ...params, access_token: t });
+  const r = await fetch(method === "GET" ? `${IG}/${path}?${q}` : `${IG}/${path}`, method === "GET" ? {} : { method, body: q });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error("Instagram: " + str(j.error?.error_user_msg || j.error?.message || r.status, 300));
+  return j;
+}
+async function account() {
+  const t = await token(); if (!t) return null; const h = await sha(t), a = await get("ig_account"); if (a?.h === h) return a;
+  const m = await ig("me", { fields: "user_id,username,account_type" }), v = { h, id: m.user_id ?? m.id, name: m.username, type: m.account_type }; await set("ig_account", v); return v;
+}
+async function freshen() {
+  const t = await token(), s = await get("ig_token"); if (!t || Date.now() - s.at < 7 * 864e5) return;
+  try { const j = await ig("refresh_access_token", { grant_type: "ig_refresh_token" }); const a = await get("ig_account"); await set("ig_token", { from: s.from, token: j.access_token, at: Date.now() }); if (a) await set("ig_account", { ...a, h: await sha(j.access_token) }); }
+  catch (e) { console.error(String(e)); await set("ig_token", { ...s, at: Date.now() - 6 * 864e5 }); }   // tries again tomorrow
+}
+async function publish(v: Row) {
+  const g = v.ig ?? {}, a = await account(); if (!a) throw new Error("Instagram is not connected");
+  const save = () => db.from("videos").update({ ig: g, updated_at: now() }).eq("id", v.id).then(ok);
+  for (const [k, on] of [["reel", v.post_reel], ["story", v.post_story]] as const) {
+    const s = g[k] ??= {}; if (!on || s.id) continue;
+    if (!s.c) {
+      const url = await link(v.preview, 7200); if (!url) throw new Error("The finished video is missing");
+      const p: Row = { media_type: k === "reel" ? "REELS" : "STORIES", video_url: url }; if (k === "reel") { p.caption = v.caption; p.share_to_feed = "true"; }
+      s.c = (await ig(`${a.id}/media`, p, "POST")).id; s.t = Date.now(); await save(); continue;
+    }
+    const st = await ig(s.c, { fields: "status_code,status" });
+    if (st.status_code === "FINISHED") { s.id = (await ig(`${a.id}/media_publish`, { creation_id: s.c }, "POST")).id; await save(); }
+    else if (st.status_code === "PUBLISHED") { s.id = "published"; await save(); }     // an earlier answer was lost; never post twice
+    else if (st.status_code !== "IN_PROGRESS" || Date.now() - s.t > 30 * 6e4) {
+      s.n = (s.n ?? 0) + 1; delete s.c; await save(); if (s.n >= 3) throw new Error("Instagram could not process the " + k + ". " + str(st.status, 200));
+    }
+  }
+  if ((!v.post_reel || g.reel.id) && (!v.post_story || g.story.id)) {
+    if (g.reel?.id && g.reel.id !== "published") try { g.link = (await ig(g.reel.id, { fields: "permalink" })).permalink; } catch { /* optional */ }
+    await move(v.id, ["posting"], { status: "posted", step: "Posted", error: null, ig: g, posted_at: now() }); await notify("Posted to Instagram", v.title, v.id);
+  }
+}
+async function tick() {
+  const on = !!(await token());
+  for (const v of ok(await db.from("videos").select("id,title").eq("status", "approved").lte("post_at", now())) as Row[]) {
+    try { await move(v.id, ["approved"], on ? { status: "posting", step: "Posting to Instagram", tick_at: null } : { status: "manual", step: "Time to post" }); if (!on) await notify("Time to post", `${v.title}. Tap to save the reel and copy the caption.`, v.id); } catch { /* changed meanwhile */ }
+  }
+  for (const v of ok(await db.from("videos").select().eq("status", "posting").order("post_at").limit(3)) as Row[]) {
+    // one run at a time per video, so two overlapping timers can never post the same reel twice
+    let c = db.from("videos").update({ tick_at: now() }).eq("id", v.id).eq("status", "posting"); c = v.tick_at ? c.eq("tick_at", v.tick_at) : c.is("tick_at", null);
+    if (v.tick_at && Date.now() - Date.parse(v.tick_at) < 45e3 || !(ok(await c.select("id")) as Row[]).length) continue;
+    try { await publish(v); }
+    catch (e) { const m = (e as Error).message; await db.from("videos").update({ status: "failed", step: "Posting stopped", error: m, updated_at: now() }).eq("id", v.id); await notify("Posting stopped", `${v.title}: ${m}`.slice(0, 180), v.id); }
+  }
+  if (new Date().getMinutes() === 7) {
+    if (on) await freshen();
+    // the full-quality reel stays on the Mac; the online copy goes 7 days after posting, to stay inside the free storage
+    for (const v of ok(await db.from("videos").select("id,preview").eq("status", "posted").not("preview", "is", null).lt("posted_at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(20)) as Row[]) { await media.remove([v.preview]); await db.from("videos").update({ preview: null }).eq("id", v.id); }
+  }
+  return { ok: true };
+}
+
+// ---------- actions ----------
+const parts = (id: string, n: number) => Array.from({ length: n }, (_, i) => `raw/${id}/${String(i).padStart(3, "0")}`);
+const clearRaw = async (v: Row) => { if (v.raw?.n && !v.raw.gone) { await media.remove(parts(v.id, v.raw.n)); await db.from("videos").update({ raw: { ...v.raw, gone: true } }).eq("id", v.id); } };
+const act: Record<string, (b: Row) => Promise<unknown>> = {
+  // --- phone
+  async state() {
+    const [scripts, videos, seen, time, k] = await Promise.all([db.from("scripts").select().order("n").then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(60).then(ok), get("mac_seen"), get("post_time"), vapid()]);
+    let insta: Row = null; try { const a = await account(); insta = a && { name: a.name, type: a.type }; } catch (e) { insta = { error: (e as Error).message }; }
+    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
+    return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, insta, vapid: k.publicKey };
+  },
+  async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
+  async add(b) {
+    const size = Number(b.size); if (!/\.(mp4|mov|m4v)$/i.test(str(b.name, 200))) throw new Bad("Choose an MP4 or MOV video"); if (!(size > 0 && size <= MAX)) throw new Bad("The video must be under 600 MB");
+    const n = Math.ceil(size / PART), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || "Untitled", notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
+    const urls = await Promise.all(parts(r.id, n).map(async (p) => await upUrl(p))); return { id: r.id, part: PART, urls };
+  },
+  async uploaded(b) {
+    const v = await video(b.id), l = ok(await media.list(`raw/${v.id}`, { limit: 1000 })) as Row[], got = l.reduce((s, f) => s + (f.metadata?.size ?? 0), 0);
+    if (got !== v.raw.size) throw new Bad("Part of the video is missing. Please upload it again.");
+    await move(v.id, ["uploading"], { status: "queued", step: "Waiting for your Mac" }); if (v.script_n) await act.done({ n: v.script_n, done: true }); return {};
+  },
+  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); await move((await video(b.id)).id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null }); return {}; },
+  async approve(b) {
+    const v = await video(b.id), at = new Date(b.at); if (isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
+    const cap = String(b.caption ?? "").trim(); if (cap.length > 2200) throw new Bad("Instagram allows 2,200 characters in a caption"); if ((cap.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 5) throw new Bad("Instagram allows 5 hashtags");
+    await move(v.id, ["review", "approved", "manual"], { status: "approved", step: "Scheduled", post_at: at.toISOString(), caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: null }); return {};
+  },
+  async unschedule(b) { await move((await video(b.id)).id, ["approved", "manual"], { status: "review", step: "Ready for you", post_at: null }); return {}; },
+  async retry(b) {
+    const v = await video(b.id); if (v.post_at && v.preview) await move(v.id, ["failed"], { status: "posting", step: "Posting to Instagram", error: null, tick_at: null });
+    else await move(v.id, ["failed"], { status: "queued", step: "Waiting for your Mac", error: null }); return {};
+  },
+  async posted(b) { await move((await video(b.id)).id, ["manual", "review", "approved"], { status: "posted", step: "Posted by you", posted_at: now() }); return {}; },
+  async remove(b) {
+    const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); const p = [v.preview, v.thumb].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
+  },
+  async settime(b) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad("Choose a time"); await set("post_time", b.time); return {}; },
+  async sub(b) {
+    const e = String(b.sub?.endpoint ?? ""); if (!/^https:\/\/([\w-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|windows\.com)\//.test(e)) throw new Bad("This browser cannot get notifications");
+    ok(await db.from("subs").upsert({ endpoint: e, sub: b.sub })); return { sent: await notify("Notifications are on", "You will hear when a reel is ready for you.") };
+  },
+  // --- Mac
+  async claim(b) {
+    await set("mac_seen", Date.now()); const have = new Set<string>((b.have ?? []).map(String));
+    const rows = ok(await db.from("videos").select("*, scripts(text)").in("status", ["queued", "working"]).order("created_at").limit(50)) as Row[];
+    const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) return {};
+    const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
+    await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
+    return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, script: v.scripts?.text ?? "", feedback: v.feedback, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
+  },
+  async step(b) { await set("mac_seen", Date.now()); await db.from("videos").update({ step: str(b.step, 100), updated_at: now() }).eq("id", (await video(b.id)).id).eq("status", "working"); return {}; },
+  async have(b) { await clearRaw(await video(b.id)); return {}; },
+  async put(b) { const v = await video(b.id), n = v.version + 1, f = async (p: string) => ({ path: p, url: await upUrl(p) }); return { video: await f(`out/${v.id}/v${n}.mp4`), thumb: await f(`out/${v.id}/v${n}.jpg`) }; },
+  async ready(b) {
+    const v = await video(b.id), n = v.version + 1, old = [v.preview, v.thumb].filter(Boolean);
+    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, caption: cap || v.caption, feedback: null, error: null });
+    if (old.length) await media.remove(old); await notify("Your reel is ready", `${v.title}. Tap to approve or change it.`, v.id); return {};
+  },
+  async fail(b) { const v = await move((await video(b.id)).id, ["working"], { status: "failed", step: "Editing stopped", error: str(b.error, 500) }); await notify("Editing stopped", `${v.title}: ${str(b.error, 120)}`, v.id); return {}; },
+};
+
+Deno.serve(async (req) => {
+  const out = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method !== "POST") return out({ error: "PROMPTOPIA Studio" }, 405);
+  try {
+    const text = await req.text(); if (text.length > 60000) throw new Bad("Too long", 413);
+    let b: Row; try { b = JSON.parse(text); } catch { throw new Bad("Bad request"); }
+    const cron = req.headers.get("x-cron");
+    if (cron) { if (await sha(cron) !== await sha(await get("cron"))) throw new Bad("Not allowed", 401); return out(b.a === "tick" ? await tick() : {}); }
+    const keys = (await get("keys") ?? []) as string[]; if (!keys.includes(await sha(req.headers.get("x-key") ?? ""))) throw new Bad("Not allowed", 401);
+    if (!Object.hasOwn(act, b.a)) throw new Bad("Unknown action"); return out(await act[b.a](b));
+  } catch (e) { if (e instanceof Bad) return out({ error: e.message }, e.code); console.error(e); return out({ error: "Something went wrong. Try again." }, 500); }
+});
