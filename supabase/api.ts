@@ -8,6 +8,7 @@ const IG = "https://graph.instagram.com";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-key", "access-control-max-age": "86400" };
 const MB = 1024 * 1024, MAX = 600 * 1024 * 1024;
 
+const NEW = "New reel";   // placeholder until Claude names the reel
 class Bad extends Error { constructor(m: string, public code = 400) { super(m); } }
 // deno-lint-ignore no-explicit-any
 type Row = any;
@@ -115,6 +116,10 @@ async function tick() {
 }
 
 // ---------- actions ----------
+const caption = (x: unknown) => {
+  const c = String(x ?? "").trim(); if (c.length > 2200) throw new Bad("Instagram allows 2,200 characters in a caption");
+  if ((c.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 5) throw new Bad("Instagram allows 5 hashtags"); return c;
+};
 const parts = (id: string, n: number) => Array.from({ length: n }, (_, i) => `raw/${id}/${String(i).padStart(3, "0")}`);
 const clearRaw = async (v: Row) => { if (v.raw?.n && !v.raw.gone) { await media.remove(parts(v.id, v.raw.n)); await db.from("videos").update({ raw: { ...v.raw, gone: true } }).eq("id", v.id); } };
 const act: Record<string, (b: Row) => Promise<unknown>> = {
@@ -126,9 +131,10 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, insta, vapid: k.publicKey };
   },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
+  async caption(b) { const c = caption(b.caption); ok(await db.from("scripts").update({ caption: c }).eq("n", Number(b.n))); return {}; },
   async add(b) {
     const size = Number(b.size); if (!/\.(mp4|mov|m4v)$/i.test(str(b.name, 200))) throw new Bad("Choose an MP4 or MOV video"); if (!(size > 0 && size <= MAX)) throw new Bad("The video must be under 600 MB");
-    const part = Math.max(2 * MB, Math.ceil(size / 100 / MB) * MB), n = Math.ceil(size / part), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || "Untitled", notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
+    const part = Math.max(2 * MB, Math.ceil(size / 100 / MB) * MB), n = Math.ceil(size / part), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || NEW, caption: caption(b.caption), notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
     const urls = await Promise.all(parts(r.id, n).map(async (p) => await upUrl(p))); return { id: r.id, part, urls };
   },
   async uploaded(b) {
@@ -136,10 +142,10 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     if (got !== v.raw.size) throw new Bad("Part of the video is missing. Please upload it again.");
     await move(v.id, ["uploading"], { status: "queued", step: "Waiting for your Mac" }); if (v.script_n) await act.done({ n: v.script_n, done: true }); return {};
   },
-  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); await move((await video(b.id)).id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null }); return {}; },
+  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); await move((await video(b.id)).id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
   async approve(b) {
     const v = await video(b.id), at = new Date(b.at); if (isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
-    const cap = String(b.caption ?? "").trim(); if (cap.length > 2200) throw new Bad("Instagram allows 2,200 characters in a caption"); if ((cap.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 5) throw new Bad("Instagram allows 5 hashtags");
+    const cap = caption(b.caption);
     await move(v.id, ["review", "approved", "manual"], { status: "approved", step: "Scheduled", post_at: at.toISOString(), caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: null }); return {};
   },
   async unschedule(b) { await move((await video(b.id)).id, ["approved", "manual"], { status: "review", step: "Ready for you", post_at: null }); return {}; },
@@ -163,15 +169,15 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) return {};
     const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
     await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
-    return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, script: v.scripts?.text ?? "", feedback: v.feedback, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
+    return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, script: v.scripts?.text ?? "", feedback: v.feedback, caption: v.caption, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
   },
   async step(b) { await set("mac_seen", Date.now()); await db.from("videos").update({ step: str(b.step, 100), updated_at: now() }).eq("id", (await video(b.id)).id).eq("status", "working"); return {}; },
   async have(b) { await clearRaw(await video(b.id)); return {}; },
   async put(b) { const v = await video(b.id), n = v.version + 1, f = async (p: string) => ({ path: p, url: await upUrl(p) }); return { video: await f(`out/${v.id}/v${n}.mp4`), thumb: await f(`out/${v.id}/v${n}.jpg`) }; },
   async ready(b) {
     const v = await video(b.id), n = v.version + 1, old = [v.preview, v.thumb].filter(Boolean);
-    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, caption: cap || v.caption, feedback: null, error: null });
-    if (old.length) await media.remove(old); await notify("Your reel is ready", `${v.title}. Tap to approve or change it.`, v.id); return {};
+    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, caption: cap || v.caption, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
+    if (old.length) await media.remove(old); await notify("Your reel is ready", `${v.title === NEW && b.title ? str(b.title, 60) : v.title}. Tap to approve or change it.`, v.id); return {};
   },
   async fail(b) { const v = await move((await video(b.id)).id, ["working"], { status: "failed", step: "Editing stopped", error: str(b.error, 500) }); await notify("Editing stopped", `${v.title}: ${str(b.error, 120)}`, v.id); return {}; },
 };
