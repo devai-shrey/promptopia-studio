@@ -6,7 +6,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const media = db.storage.from("media");
 const IG = "https://graph.instagram.com";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-key", "access-control-max-age": "86400" };
-const PART = 8 * 1024 * 1024, MAX = 600 * 1024 * 1024;
+const MB = 1024 * 1024, MAX = 600 * 1024 * 1024;
 
 class Bad extends Error { constructor(m: string, public code = 400) { super(m); } }
 // deno-lint-ignore no-explicit-any
@@ -128,8 +128,8 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
   async add(b) {
     const size = Number(b.size); if (!/\.(mp4|mov|m4v)$/i.test(str(b.name, 200))) throw new Bad("Choose an MP4 or MOV video"); if (!(size > 0 && size <= MAX)) throw new Bad("The video must be under 600 MB");
-    const n = Math.ceil(size / PART), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || "Untitled", notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
-    const urls = await Promise.all(parts(r.id, n).map(async (p) => await upUrl(p))); return { id: r.id, part: PART, urls };
+    const part = Math.max(2 * MB, Math.ceil(size / 100 / MB) * MB), n = Math.ceil(size / part), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || "Untitled", notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
+    const urls = await Promise.all(parts(r.id, n).map(async (p) => await upUrl(p))); return { id: r.id, part, urls };
   },
   async uploaded(b) {
     const v = await video(b.id), l = ok(await media.list(`raw/${v.id}`, { limit: 1000 })) as Row[], got = l.reduce((s, f) => s + (f.metadata?.size ?? 0), 0);

@@ -55,34 +55,47 @@ function setup() {
 }
 
 // ---------- upload ----------
+// Small pieces, each retried on its own. A piece is only given up when nothing at all has moved for 40 seconds.
 const PARALLEL = 3;
 const send = (url, blob, on) => new Promise((ok, no) => {
-  const x = new XMLHttpRequest(); x.open('PUT', url); x.setRequestHeader('content-type', 'application/octet-stream'); x.timeout = 300000;
-  x.upload.onprogress = e => on(e.loaded); x.onload = () => x.status < 300 ? ok() : no(new Error('part ' + x.status)); x.onerror = x.ontimeout = () => no(new Error('network')); x.send(blob);
+  const x = new XMLHttpRequest(); let t; const alive = () => { clearTimeout(t); t = setTimeout(() => x.abort(), 40000); }, end = f => () => { clearTimeout(t); f(); };
+  x.open('PUT', url); x.setRequestHeader('content-type', 'application/octet-stream'); x.upload.onprogress = e => { alive(); on(e.loaded); };
+  x.onload = end(() => x.status < 300 ? ok() : no(new Error('part ' + x.status))); x.onerror = x.onabort = end(() => no(new Error('network'))); alive(); x.send(blob);
 });
+const awake = () => new Promise(ok => { const f = () => { if (!document.hidden && navigator.onLine !== false) { document.removeEventListener('visibilitychange', f); removeEventListener('online', f); ok(); } }; document.addEventListener('visibilitychange', f); addEventListener('online', f); f(); });
+const left = () => { const u = up, dt = (Date.now() - u.t0) / 1000, r = (u.sent - u.s0) / dt; if (dt < 6 || r < 1000) return ''; const s = (u.file.size - u.sent) / r; return s < 60 ? ' · under a minute left' : ` · about ${Math.round(s / 60)} min left`; };
+const say = () => up.stopped ? 'Paused. What was sent is saved.' : `${(up.sent / 1e6).toFixed(0)} of ${(up.file.size / 1e6).toFixed(0)} MB${left()}. Keep this open.`;
 async function upload(file, meta) {
   if (up) throw new Error('Another upload is running');
-  up = { title: meta.title, p: 0 }; const lock = await navigator.wakeLock?.request('screen').catch(() => null); drawn = ''; draw(); let id;
+  up = { title: meta.title, file, sent: 0, s0: 0, t0: Date.now() }; drawn = ''; draw();
+  try { up.job = await api('add', { ...meta, name: /\.(mp4|mov|m4v)$/i.test(file.name) ? file.name : 'clip.' + (file.type.includes('quicktime') ? 'mov' : 'mp4'), size: file.size }); up.done = up.job.urls.map(() => 0); }
+  catch (e) { up = null; drawn = ''; draw(); throw e; }
+  return resume();
+}
+async function resume() {
+  const u = up, { file, job, done } = u; u.stopped = false; u.t0 = Date.now(); u.s0 = u.sent = done.reduce((a, b) => a + b, 0); drawn = ''; draw();
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null), live = [...done], bar = () => { u.sent = live.reduce((a, b) => a + b, 0); const e = $('bar'); if (e) { e.value = u.sent / file.size; $('pct').textContent = say(); } };
+  const todo = done.map((d, i) => d ? -1 : i).filter(i => i >= 0);
   try {
-    const r = await api('add', { ...meta, name: /\.(mp4|mov|m4v)$/i.test(file.name) ? file.name : 'clip.' + (file.type.includes('quicktime') ? 'mov' : 'mp4'), size: file.size }); id = r.id;
-    const got = r.urls.map(() => 0), bar = () => { up.p = got.reduce((a, b) => a + b, 0) / file.size; const e = $('bar'); if (e) { e.value = up.p; $('pct').textContent = `Uploading ${Math.round(up.p * 100)}%. Keep this open.`; } };
-    let next = 0;
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
-      while (next < r.urls.length) {
-        const i = next++, b = file.slice(i * r.part, (i + 1) * r.part);
-        for (let n = 0; ; n++) try { await send(r.urls[i], b, x => { got[i] = Math.min(x, b.size); bar(); }); got[i] = b.size; bar(); break; } catch (e) { got[i] = 0; if (n >= 5) throw new Error('The upload stopped. Check your connection and try again.'); await new Promise(z => setTimeout(z, 1500 * 2 ** n)); }
+      while (todo.length && !u.stopped) {
+        const i = todo.shift(), b = file.slice(i * job.part, (i + 1) * job.part);
+        for (let n = 0; ; n++) try { await awake(); await send(job.urls[i], b, x => { live[i] = Math.min(x, b.size); bar(); }); live[i] = done[i] = b.size; bar(); break; }
+        catch { live[i] = 0; bar(); if (u.stopped) return; if (n >= 8) { u.stopped = true; throw new Error('The connection keeps dropping. Tap Continue when it is better.'); } await new Promise(z => setTimeout(z, Math.min(1500 * 2 ** n, 15000))); }
       }
     }));
-    await api('uploaded', { id }); up = null; toast('Uploaded. Your Mac takes it from here.'); await load(true); go('reels');
-  } catch (e) { up = null; if (id) api('remove', { id }).catch(() => {}); drawn = ''; await load(true).catch(() => {}); throw e; }
+    await api('uploaded', { id: job.id }); up = null; toast('Uploaded. Your Mac takes it from here.'); await load(true); go('reels');
+  } catch (e) { u.stopped = true; drawn = ''; draw(); throw e; }
   finally { lock?.release?.(); }
 }
+addEventListener('beforeunload', e => { if (up) e.preventDefault(); });
 function uploader(s) {
   const f = el('input', { type: 'file', accept: 'video/*', hidden: true }), notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' }), lang = el('select', {}, el('option', { value: 'en' }, 'English'), el('option', { value: 'hi' }, 'Hindi or Hinglish')), title = s ? null : el('input', { maxlength: 80, placeholder: 'What is this reel about?' });
   f.onchange = () => { const x = f.files[0]; f.value = ''; if (x) upload(x, { title: s ? `Trick ${pad(s.n)} ${s.title}` : title.value || 'New reel', notes: notes.value, lang: lang.value, script: s?.n }).catch(e => toast(e.message)); };
   return [f, title && el('label', {}, 'Title', title), el('details', {}, el('summary', {}, 'Notes and language'), el('div', { class: 'txt' }, el('label', {}, 'Notes for the edit', notes), el('label', {}, 'Language you speak', lang))), btn('Upload video', () => f.click(), 'go wide')];
 }
-const progress = () => up && el('div', { class: 'card' }, el('strong', {}, up.title), el('progress', { id: 'bar', max: 1, value: up.p, 'aria-label': 'Upload' }), el('p', { class: 'dim', id: 'pct' }, `Uploading ${Math.round(up.p * 100)}%. Keep this open.`));
+const progress = () => up && el('div', { class: 'card' }, el('strong', {}, up.title), el('progress', { id: 'bar', max: 1, value: up.sent / up.file.size, 'aria-label': 'Upload' }), el('p', { class: 'dim', id: 'pct' }, say()),
+  up.stopped && up.job && btn('Continue upload', resume, 'go wide'), up.stopped && up.job && btn('Cancel upload', async () => { await api('remove', { id: up.job.id }); up = null; await load(true); }, 'wide'));
 
 // ---------- screens ----------
 const words = s => el('div', { class: 'txt' }, s.text.split(/\n\s*\n/).map(p => el('p', {}, p.split('**').map((x, i) => i % 2 ? el('b', {}, x) : x))), s.note && el('p', { class: 'dim' }, 'On screen: ' + s.note));
@@ -125,7 +138,7 @@ function detail(v) {
   out.push(end); return out;
 }
 function draw() {
-  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open), sig = JSON.stringify([view, open, up?.title, v || S.videos.map(x => [x.id, x.status, x.step, x.version]), S.scripts.map(x => x.done), S.mac, S.insta, S.time], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open), sig = JSON.stringify([view, open, up?.title, up?.stopped, v || S.videos.map(x => [x.id, x.status, x.step, x.version]), S.scripts.map(x => x.done), S.mac, S.insta, S.time], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; if (drawn && app.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return; drawn = sig;
   const wait = S.videos.filter(x => ['review', 'manual', 'failed'].includes(x.status)).length;
   $('nav').hidden = false; $('nav').replaceChildren(...[['today', 'Today'], ['scripts', 'Scripts'], ['reels', 'Reels']].map(([k, t]) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, t, k === 'reels' && wait ? el('i', {}, String(wait)) : null)));
