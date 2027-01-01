@@ -110,7 +110,7 @@ const progress = () => up && el('section', { class: 'card glass' }, el('strong',
 // ---------- two worlds (and one on the way) ----------
 const WORLD = {
   pro: { name: 'PROMPTOPIA', does: 'what everyone is asking about AI today', unit: 'Trick', sign: 'PROMPTOPIA: midnight, cyan and violet' },
-  dxb: { name: 'DXB LAB', does: 'daily update on the Dubai application I build with AI', unit: 'Ep', sign: 'DXB LAB: dusk, gold and coral' },
+  dxb: { name: 'DXB LAB', does: 'daily update on my Dubai applications, sent automatically by Muse', unit: 'Ep', sign: 'DXB LAB: dusk, gold and coral' },
   roam: { name: 'ROAM', does: 'Travel reels' }
 };
 const of = x => x.brand || 'pro', num = s => s.n > 1000 ? s.n - 1000 : s.n, tag = s => `${WORLD[of(s)].unit} ${pad(num(s))}`;
@@ -168,7 +168,7 @@ function days() {
 }
 
 // ---------- script ----------
-const WRITER = (w, facts) => `${w === 'dxb' ? `Write today's Instagram Reel script from this Muse summary of my Dubai application. Tell viewers where it stands today. Use only these facts, and leave out names, prices, keys and links:\n\n${facts}` : facts ? `Write today's Instagram Reel script on this topic. Check the facts on the web first and list your sources:\n\n${facts}` : 'Search the web for what people in India are most curious about in AI right now: news from the last 3 days, viral tools, jobs, money, apps. Pick the strongest topic, check it with two trustworthy sources and list them. No rumours or politics. Then write today\'s Instagram Reel script on it.'}
+const WRITER = (w, facts) => `${w === 'dxb' ? `Write today's Instagram Reel script from this Muse summary of my Dubai applications. Tell viewers where it stands today. Use only these facts, and leave out names, prices, keys and links:\n\n${facts}` : facts ? `Write today's Instagram Reel script on this topic. Check the facts on the web first and list your sources:\n\n${facts}` : 'Search the web for what people in India are most curious about in AI right now: news from the last 3 days, viral tools, jobs, money, apps. Pick the strongest topic, check it with two trustworthy sources and list them. No rumours or politics. Then write today\'s Instagram Reel script on it.'}
 
 I am Shrey, an AI engineer. Series: ${WORLD[w].name}, ${WORLD[w].does}. Exactly half Hindi and half English in Roman letters: a full English sentence, then a short Hindi one, alternating. Not Hindi with a few English words. ${w === 'dxb' ? 'For every age group in India. Respectful "aap", no slang, everyday Indian comparisons for technical words.' : 'Give one thing to try, such as a prompt to copy, in English.'} 64 to 85 words, 5 to 7 short paragraphs. The first line must stop the scroll. Psychologically gripping, never fake. One line asking people to tag, save or share. End with: "I'm Shrey, ${w === 'dxb' ? 'aapka AI engineer dost. Ye hai DXB Lab. Follow karo, kal ka update miss mat karna.' : 'tumhara AI engineer dost. Follow Promptopia. Roz ek nayi AI trick.'}" Then write the Instagram caption with at most 5 hashtags.`;
 const ask = async (w, facts) => { await api('daily', { brand: w, facts }); shut?.(); toast(S.mac ? w === 'dxb' ? 'Claude is writing it.' : 'Claude is checking the web.' : 'Saved. Claude starts when your Mac is on.'); await load(true); go('today'); };
