@@ -112,7 +112,7 @@ async function tick() {
   if (new Date().getMinutes() === 7) {
     if (on) await freshen();
     // the full-quality reel stays on the Mac; the online copy goes 7 days after posting, to stay inside the free storage
-    for (const v of ok(await db.from("videos").select("id,preview").eq("status", "posted").not("preview", "is", null).lt("posted_at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(20)) as Row[]) { await media.remove([v.preview]); await db.from("videos").update({ preview: null }).eq("id", v.id); }
+    for (const v of ok(await db.from("videos").select("id,preview,raw").eq("status", "posted").not("preview", "is", null).lt("posted_at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(20)) as Row[]) { await media.remove([v.preview, v.raw?.view].filter(Boolean)); await db.from("videos").update({ preview: null, raw: { ...v.raw, view: null } }).eq("id", v.id); }
   }
   return { ok: true };
 }
@@ -138,7 +138,7 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async state() {
     const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().lt("n", OLD).order("n", { ascending: false }).limit(200).then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
     let insta: Row = null; try { const a = await account(); insta = a && { name: a.name, type: a.type }; } catch (e) { insta = { error: (e as Error).message }; }
-    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
+    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, next: raw?.next ?? null, rawUrl: await link(raw?.view ?? null, 21600), url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
     return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey };
   },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
@@ -169,7 +169,13 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     if (got !== v.raw.size) throw new Bad("Part of the video is missing. Please upload it again.");
     await move(v.id, ["uploading"], { status: "queued", step: "Waiting for your Mac" }); if (v.script_n) await act.done({ n: v.script_n, done: true }); return {};
   },
-  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); const v = await video(b.id); if (v.raw.final) throw new Bad("This reel was finished outside the Mac. Ask for changes in that Claude chat, then add the new version."); await move(v.id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
+  async rawput(b) { const v = await video(b.id); if (v.raw.final || v.raw.view) return {}; return { url: await upUrl(`out/${v.id}/raw.mp4`) }; },
+  async rawdone(b) { const v = await video(b.id); ok(await db.from("videos").update({ raw: { ...v.raw, view: `out/${v.id}/raw.mp4` } }).eq("id", v.id)); return {}; },
+  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); const v = await video(b.id); if (v.raw.final) throw new Bad("This reel was finished outside the Mac. Ask for changes in that Claude chat, then add the new version."); 
+    if (["queued", "working"].includes(v.status)) {   // still editing: kept, and applied right after this version
+      ok(await db.from("videos").update({ raw: { ...v.raw, next: [v.raw.next, t].filter(Boolean).join("\n") } }).eq("id", v.id)); return {};
+    }
+    await move(v.id, ["review", "approved", "manual"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
   async approve(b) {
     const v = await video(b.id), at = new Date(b.at); if (isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
     const cap = caption(b.caption);
@@ -182,7 +188,7 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   },
   async posted(b) { await move((await video(b.id)).id, ["manual", "review", "approved"], { status: "posted", step: "Posted by you", posted_at: now() }); return {}; },
   async remove(b) {
-    const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); const p = [v.preview, v.thumb].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
+    const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); const p = [v.preview, v.thumb, v.raw?.view].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
   },
   async settime(b) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad("Choose a time"); await set(b.brand === "dxb" ? "post_time_dxb" : "post_time", b.time); return {}; },
   async sub(b) {
@@ -218,7 +224,9 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async ready(b) {
     const v = await video(b.id), n = v.version + 1, old = [v.preview, v.thumb].filter(Boolean);
     const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, caption: cap || v.caption, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
-    if (old.length) await media.remove(old); await notify("Your reel is ready", `${v.title === NEW && b.title ? str(b.title, 60) : v.title}. Tap to approve or change it.`, v.id); return {};
+    if (old.length) await media.remove(old);
+    if (v.raw.next) { ok(await db.from("videos").update({ status: "queued", step: "Applying your note", feedback: v.raw.next, raw: { ...v.raw, next: null } }).eq("id", v.id)); return {}; }
+    await notify("Your reel is ready", `${v.title === NEW && b.title ? str(b.title, 60) : v.title}. Tap to approve or change it.`, v.id); return {};
   },
   async fail(b) { const v = await move((await video(b.id)).id, ["working"], { status: "failed", step: "Editing stopped", error: str(b.error, 500) }); await notify("Editing stopped", `${v.title}: ${str(b.error, 120)}`, v.id); return {}; },
 };
