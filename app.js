@@ -267,7 +267,9 @@ function film(s) {
     rec.onstop = () => { const f = new File(parts, `${tag(s)} take.mp4`, { type: 'video/mp4' }); close(); review(s, f); }; rec.start(1000); t0 = Date.now(); run = true; rb.classList.add('on'); rb.setAttribute('aria-label', 'Stop recording');
   } });
   const slide = (label, min, max, val, on) => { const r = el('input', { type: 'range', min, max, value: val }); r.oninput = () => on(Number(r.value)); return el('label', {}, label, r); };
-  const tools = el('div', { class: 'tools' }, slide('Speed', 100, 220, wpm, v => { wpm = v; store.set('wpm', v); }), slide('Text size', 22, 46, size, v => { size = v; store.set('psize', v); copyBox.style.fontSize = v + 'px'; }));
+  let fromBar = el('div'); const START = { low: 'Bottom', mid: 'Middle', top: 'Top' }, startAt = k => { store.set('pfrom', k); pane.dataset.from = k; const b = tabs(Object.entries(START), k, startAt); fromBar.replaceWith(b); fromBar = b; };   // where the first line waits; it then moves up towards the camera
+  startAt(START[store.get('pfrom')] ? store.get('pfrom') : 'mid');
+  const tools = el('div', { class: 'tools' }, slide('Speed', 100, 220, wpm, v => { wpm = v; store.set('wpm', v); }), slide('Text size', 22, 46, size, v => { size = v; store.set('psize', v); copyBox.style.fontSize = v + 'px'; }), el('div', { class: 'from' }, el('span', {}, 'Text starts'), fromBar));
   const box = el('div', { class: 'film', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Film' }, cam, pane, count, el('div', { class: 'bar' }, el('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x')), mic, clock), el('div', { class: 'ctl' }, tools, rb, hint));
   pane.onclick = () => { if (rec?.state === 'recording') run = !run; };
   document.body.append(box); document.body.classList.add('filming'); raf = requestAnimationFrame(roll);
