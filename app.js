@@ -118,7 +118,7 @@ const sure = (b, ask, normal) => { if (b.dataset.sure) return true; b.dataset.su
 
 let tab = 'script';
 function script(s) {
-  const c = el('section', { class: 'card script' }), text = el('textarea', { id: 'cap', rows: 14, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' }), lang = el('select', {}, el('option', { value: 'en' }, 'English'), el('option', { value: 'hi' }, 'Hindi or Hinglish'));
+  const c = el('section', { class: 'card script' }), text = el('textarea', { id: 'cap', rows: 14, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' });
   const save = async () => { const v = text.value.trim(); if (v === s.caption) return; await api('caption', { n: s.n, caption: v }); s.caption = v; toast('Caption saved'); }; text.onchange = () => save().catch(e => toast(e.message));
   const body = el('div', { class: 'txt' });
   const paint = () => {
@@ -128,8 +128,8 @@ function script(s) {
   };
   let bar = el('div'); c.append(el('p', { class: 'dim' }, `${s.date === day(new Date()) ? 'Today' : date(s.date)} · Trick ${pad(s.n)}`, s.done && el('span', { class: 'pill vi', style: 'margin-left:10px' }, 'Filmed')), el('h2', {}, s.title), bar, body); paint();
   const row = el('div', { class: 'row' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')));
-  if (!up) row.append(...picker('Upload video', () => ({ title: `Trick ${pad(s.n)} ${s.title}`, notes: notes.value, lang: lang.value, script: s.n, caption: text.value.trim() })));
-  c.append(el('div', { class: 'dock' }, row), el('details', {}, el('summary', {}, 'Notes and language'), el('div', { class: 'txt' }, el('label', {}, 'Notes for the edit', notes), el('label', {}, 'Language you speak', lang))), ib('check', s.done ? 'Not filmed yet' : 'Mark as filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'), 'quiet'));
+  if (!up) row.append(...picker('Upload video', () => ({ title: `Trick ${pad(s.n)} ${s.title}`, notes: notes.value, script: s.n, caption: text.value.trim() })));
+  c.append(el('div', { class: 'dock' }, row), el('details', {}, el('summary', {}, 'Add a note for the edit'), notes), ib('check', s.done ? 'Not filmed yet' : 'Mark as filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'), 'quiet'));
   return c;
 }
 const big = v => el('button', { type: 'button', class: 'big', onclick: () => go('reels', v.id) }, v.img ? el('img', { src: v.img, alt: '' }) : el('span', { class: 'ph' }), el('span', { class: 'over' }, pill(v), el('strong', {}, v.title), el('span', {}, { review: 'Watch, then approve or change', manual: 'Save the reel and post it', failed: v.error || 'Tap to see why' }[v.status])));
