@@ -8,6 +8,8 @@ const IG = "https://graph.instagram.com";
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-key", "access-control-max-age": "86400" };
 const MB = 1024 * 1024, MAX = 600 * 1024 * 1024;
 
+const OLD = 5000;          // scripts from here up belong to the retired month plan and are not shown
+const today = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10), hour = () => new Date(Date.now() + 5.5 * 36e5).getUTCHours();   // India time
 const NEW = "New reel";   // placeholder until Claude names the reel
 class Bad extends Error { constructor(m: string, public code = 400) { super(m); } }
 // deno-lint-ignore no-explicit-any
@@ -122,10 +124,19 @@ const caption = (x: unknown) => {
 };
 const parts = (id: string, n: number) => Array.from({ length: n }, (_, i) => `raw/${id}/${String(i).padStart(3, "0")}`);
 const clearRaw = async (v: Row) => { if (v.raw?.n && !v.raw.gone) { await media.remove(parts(v.id, v.raw.n)); await db.from("videos").update({ raw: { ...v.raw, gone: true } }).eq("id", v.id); } };
+async function plan(brand: string, facts: string, own: Row = null) {
+  if (!own && brand === "dxb" && facts.length < 12) throw new Bad("Paste today's Muse summary first");
+  const date = today(), s = ok(await db.from("scripts").select("n,done").eq("brand", brand).eq("date", date).lt("n", OLD).maybeSingle()) as Row;
+  if (s?.done) throw new Bad("Today's script is already filmed. The next one comes tomorrow.");
+  const u: Row = { title: "Today's script", text: "", caption: "", note: "", ask: "", src: [], facts, want: "queued", want_at: null, ...own };
+  if (s) { ok(await db.from("scripts").update(u).eq("n", s.n)); return; }
+  const l = ok(await db.from("scripts").select("n").eq("brand", brand).lt("n", OLD).order("n", { ascending: false }).limit(1)) as Row[];
+  ok(await db.from("scripts").insert({ ...u, n: (l[0]?.n ?? (brand === "dxb" ? 1000 : 0)) + 1, date, brand }));
+}
 const act: Record<string, (b: Row) => Promise<unknown>> = {
   // --- phone
   async state() {
-    const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().order("n").then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
+    const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().lt("n", OLD).order("n", { ascending: false }).limit(200).then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
     let insta: Row = null; try { const a = await account(); insta = a && { name: a.name, type: a.type }; } catch (e) { insta = { error: (e as Error).message }; }
     const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
     return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey };
@@ -134,19 +145,8 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async script(b) {   // his own edit of the words or the title
     const t = str(b.text, 4000), u: Row = { text: t, want: null }; if (b.title != null) { u.title = str(b.title, 80); if (!u.title) throw new Bad("Give it a title"); } ok(await db.from("scripts").update(u).eq("n", Number(b.n))); return {};
   },
-  async write(b) {    // his points become a script: the Mac's Claude writes it
-    const f = str(b.facts, 4000); if (f.length < 12) throw new Bad("Add a little more first");
-    const s = ok(await db.from("scripts").select("n,done").eq("n", Number(b.n)).maybeSingle()) as Row; if (!s) throw new Bad("Script not found", 404); if (s.done) throw new Bad("This one is already filmed");
-    ok(await db.from("scripts").update({ facts: f, want: "queued", want_at: null }).eq("n", s.n)); return {};
-  },
-  async idea(b) {     // a new idea goes to the end of that plan
-    const brand = b.brand === "dxb" ? "dxb" : "pro", f = str(b.facts, 4000); if (f.length < 12) throw new Bad("Add a little more first");
-    const l = ok(await db.from("scripts").select("n,date").eq("brand", brand).order("date", { ascending: false })) as Row[], n = Math.max(brand === "dxb" ? 1000 : 1, ...l.map((x) => x.n)) + 1;
-    const d = new Date(Math.max(Date.parse(l[0]?.date ?? now().slice(0, 10)), Date.now() - 864e5) + (brand === "dxb" ? 7 : 1) * 864e5).toISOString().slice(0, 10);
-    ok(await db.from("scripts").insert({ n, date: d, title: str(f.split("\n")[0], 60), text: "", brand, facts: f, want: "queued" })); return { n };
-  },
-  async drop(b) {     // take an unfilmed script out of the plan
-    ok(await db.from("scripts").delete().eq("n", Number(b.n)).eq("done", false)); return {};
+  async daily(b) {    // today's script: PROMPTOPIA from the web (or his own topic), DXB LAB from the Muse summary he pastes
+    await plan(b.brand === "dxb" ? "dxb" : "pro", str(b.facts, 12000), b.text ? { text: str(b.text, 4000), title: str(b.title, 60) || "Today's script", caption: caption(b.caption), want: null } : null); return {};
   },
   async caption(b) { const c = caption(b.caption); ok(await db.from("scripts").update({ caption: c }).eq("n", Number(b.n))); return {}; },
   async final(b) {    // a reel finished in the Claude app or anywhere else: no editing, straight to review
@@ -194,10 +194,12 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     await set("mac_seen", Date.now()); const have = new Set<string>((b.have ?? []).map(String));
     const rows = ok(await db.from("videos").select("*, scripts(text)").in("status", ["queued", "working"]).order("created_at").limit(50)) as Row[];
     const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) {
-      if (b.v !== 2) return {};
+      if (b.v !== 3) return {};
+      if (hour() >= 6 && !(ok(await db.from("scripts").select("n").eq("brand", "pro").eq("date", today()).lt("n", OLD)) as Row[]).length) await plan("pro", "");   // every morning
       // one script at a time; picked up again if the Mac stopped halfway for 15 minutes
       const l = ok(await db.from("scripts").select().not("want", "is", null).order("n")) as Row[], w = l.find((x) => x.want === "queued" || x.want === "writing" && Date.now() - Date.parse(x.want_at) > 9e5); if (!w || l.some((x) => x !== w && x.want === "writing" && Date.now() - Date.parse(x.want_at) < 9e5)) return {};
-      ok(await db.from("scripts").update({ want: "writing", want_at: now() }).eq("n", w.n)); return { write: { n: w.n, brand: w.brand, title: w.title, ask: w.ask, facts: w.facts, text: w.text } };
+      ok(await db.from("scripts").update({ want: "writing", want_at: now() }).eq("n", w.n)); const recent = ok(await db.from("scripts").select("title,text,date").eq("brand", w.brand).lt("n", OLD).neq("n", w.n).neq("text", "").order("date", { ascending: false }).limit(20)) as Row[];
+      return { write: { n: w.n, brand: w.brand, facts: w.facts, date: today(), recent } };
     }
     const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
     await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
@@ -205,8 +207,10 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   },
   async written(b) {
     const s = ok(await db.from("scripts").select("n,title,want,brand").eq("n", Number(b.n)).maybeSingle()) as Row; if (!s || s.want !== "writing") return {};   // he edited it himself meanwhile
-    if (b.error) { ok(await db.from("scripts").update({ want: "failed" }).eq("n", s.n)); await notify("Script not written", `${s.title}. Open it and try again.`); return {}; }
-    ok(await db.from("scripts").update({ text: str(b.text, 4000), caption: str(b.caption, 2200), title: str(b.title, 60) || s.title, want: null }).eq("n", s.n)); await notify("Your script is ready", str(b.title, 60) || s.title, "s" + s.n); return {};
+    const tell = (t: string, m: string) => s.n < OLD ? notify(t, m, "s" + s.n) : null;
+    if (b.error) { ok(await db.from("scripts").update({ want: "failed", note: str(b.error, 200) }).eq("n", s.n)); await tell("Today's script is not written", str(b.error, 120)); return {}; }
+    const src = (Array.isArray(b.src) ? b.src : []).filter((x: Row) => /^https:\/\/[^\s"<>]+$/.test(x?.url ?? "")).slice(0, 4).map((x: Row) => ({ title: str(x.title, 120), url: str(x.url, 500) }));
+    ok(await db.from("scripts").update({ text: str(b.text, 4000), caption: str(b.caption, 2200), title: str(b.title, 60) || s.title, ask: str(b.why, 300), src, want: null }).eq("n", s.n)); await tell("Your script is ready", str(b.title, 60) || s.title); return {};
   },
   async step(b) { await set("mac_seen", Date.now()); await db.from("videos").update({ step: str(b.step, 100), updated_at: now() }).eq("id", (await video(b.id)).id).eq("status", "working"); return {}; },
   async have(b) { await clearRaw(await video(b.id)); return {}; },

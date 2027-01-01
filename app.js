@@ -2,7 +2,7 @@
 const API = 'https://nfnsbgjemhpnasnzsawn.supabase.co/functions/v1/api';
 const $ = i => document.getElementById(i), app = $('app');
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
-let key = store.get('key'), S = null, view = 'today', open = null, world = store.get('world') === 'dxb' ? 'dxb' : 'pro', up = null, timer, drawn = '';
+let key = store.get('key'), S = null, view = 'today', open = null, world = store.get('world') === 'dxb' ? 'dxb' : 'pro', sel = null, up = null, timer, drawn = '';
 
 // ---------- helpers ----------
 function el(t, a, ...kids) {
@@ -28,7 +28,7 @@ async function copy(t, what) {
   try { await navigator.clipboard.writeText(t); } catch { const x = el('textarea', { value: t, style: 'position:fixed;top:0;opacity:0' }); document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); }
   toast(what + ' copied');
 }
-const go = (v, id = null) => { view = v; open = id; drawn = ''; draw(); scrollTo(0, 0); };
+const go = (v, id = null, d = null) => { view = v; open = id; sel = d; drawn = ''; draw(); scrollTo(0, 0); };
 const act = (a, b, msg) => async () => { await api(a, b); if (msg) toast(msg); await load(true); };
 
 // ---------- sign in ----------
@@ -109,14 +109,14 @@ const progress = () => up && el('section', { class: 'card glass' }, el('strong',
 
 // ---------- two worlds (and one on the way) ----------
 const WORLD = {
-  pro: { name: 'PROMPTOPIA', does: 'AI tricks, every day', unit: 'Trick', step: 1, sign: 'PROMPTOPIA: midnight, cyan and violet' },
-  dxb: { name: 'DXB LAB', does: 'Dubai, automated. Every Sunday', unit: 'Ep', step: 7, sign: 'DXB LAB: dusk, gold and coral' },
+  pro: { name: 'PROMPTOPIA', does: 'what everyone is asking about AI today', unit: 'Trick', sign: 'PROMPTOPIA: midnight, cyan and violet' },
+  dxb: { name: 'DXB LAB', does: 'daily update on the Dubai application I build with AI', unit: 'Ep', sign: 'DXB LAB: dusk, gold and coral' },
   roam: { name: 'ROAM', does: 'Travel reels' }
 };
 const of = x => x.brand || 'pro', num = s => s.n > 1000 ? s.n - 1000 : s.n, tag = s => `${WORLD[of(s)].unit} ${pad(num(s))}`;
 function enter(w, e) {
   if (w === world) return; const r = e?.currentTarget?.getBoundingClientRect?.();
-  const f = () => { world = w; if (w !== 'roam') store.set('world', w); view = w === 'roam' ? 'roam' : view === 'roam' || view === 'settings' ? 'today' : view; open = null; drawn = ''; draw(); scrollTo(0, 0); };
+  const f = () => { world = w; if (w !== 'roam') store.set('world', w); view = w === 'roam' ? 'roam' : view === 'roam' || view === 'settings' ? 'today' : view; open = null; sel = null; drawn = ''; draw(); scrollTo(0, 0); };
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion:reduce)').matches) return f();
   const s = document.documentElement.style; s.setProperty('--x', (r ? r.left + r.width / 2 : innerWidth / 2) + 'px'); s.setProperty('--y', (r ? r.top + r.height / 2 : 80) + 'px'); document.startViewTransition(f);
 }
@@ -153,30 +153,45 @@ const tile = v => el('button', { type: 'button', class: 'tile', onclick: () => g
 const meta = (s, notes = '') => s ? { title: `${tag(s)} ${s.title}`, notes, script: s.n, caption: s.caption, brand: of(s) } : { title: '', notes, brand: world === 'dxb' ? 'dxb' : 'pro' };
 const start = (f, m) => { shut?.(); upload(f, m).catch(e => toast(e.message)); };
 
-// ---------- week ----------
-function week() {
-  const t = new Date(), days = Array.from({ length: 7 }, (_, i) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + i));
-  const jump = (w, v, id) => { shut?.(); world = w; store.set('world', w); go(v, id); };
-  return el('div', { class: 'week glass' }, days.map(d => {
-    const k = day(d), sc = S.scripts.filter(s => s.date === k), vs = S.videos.filter(v => v.status === 'approved' && day(new Date(v.post_at)) === k || v.status === 'posted' && v.posted_at && day(new Date(v.posted_at)) === k);
-    const mark = w => vs.some(v => of(v) === w) ? 'full' : sc.some(s => of(s) === w && s.done) ? 'half' : sc.some(s => of(s) === w) ? 'ring' : '';
-    const what = { full: 'posts', half: 'filmed', ring: 'to film' }, full = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    return el('button', { type: 'button', class: k === day(t) ? 'now' : '', 'aria-label': full + ['pro', 'dxb'].filter(mark).map(w => `, ${WORLD[w].name} ${what[mark(w)]}`).join(''), onclick: () => sheet(full, vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${LABEL[v.status]}, ${sub(v)}`, () => jump(of(v), 'reels', v.id))), sc.map(s => choice('scripts', s.title, `${WORLD[of(s)].name}, ${tag(s)}. ${s.done ? 'Filmed' : 'To film'}`, () => jump(of(s), 'scripts', s.n))), !vs.length && !sc.length && el('p', { class: 'dim' }, 'Nothing planned for this day.')) },
-      el('span', {}, d.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)), el('strong', {}, String(d.getDate())), el('span', { class: 'marks' }, ['pro', 'dxb'].map(w => mark(w) && el('i', { class: `${mark(w)} m-${w}` }))));
-  }));
+// ---------- days ----------
+// Tap a date and the page below shows that day. Scripts are made on the day itself, so later days only hold scheduled reels.
+const onDay = k => S.videos.filter(v => ['approved', 'posting', 'manual'].includes(v.status) && v.post_at && day(new Date(v.post_at)) === k || v.status === 'posted' && v.posted_at && day(new Date(v.posted_at)) === k);
+function days() {
+  const t = new Date(), now = day(t), cur = sel || now, w = el('div', { class: 'week glass' });
+  for (let i = -14; i <= 7; i++) {
+    const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i), k = day(d), vs = onDay(k), sc = S.scripts.filter(s => s.date === k);
+    const mark = x => vs.some(v => of(v) === x) ? 'full' : sc.some(s => of(s) === x && s.done) ? 'half' : sc.some(s => of(s) === x) ? 'ring' : '', what = { full: 'reel', half: 'filmed', ring: 'script' };
+    w.append(el('button', { type: 'button', 'aria-pressed': String(k === cur), 'aria-label': (k === now ? 'Today, ' : '') + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ['pro', 'dxb'].filter(mark).map(x => `, ${WORLD[x].name} ${what[mark(x)]}`).join(''), onclick: () => { const y = scrollY; go('today', null, k === now ? null : k); scrollTo(0, y); } },
+      el('span', {}, k === now ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short' })), el('strong', {}, String(d.getDate())), el('span', { class: 'marks' }, ['pro', 'dxb'].map(x => mark(x) && el('i', { class: `${mark(x)} m-${x}` })))));
+  }
+  requestAnimationFrame(() => { const b = w.querySelector('[aria-pressed=true]'); if (b) w.scrollLeft = b.offsetLeft - (w.clientWidth - b.offsetWidth) / 2; }); return w;
 }
 
 // ---------- script ----------
-const WRITER = s => `Write one 30-second Instagram Reel script for me. I am Shrey, an AI engineer. Series: ${WORLD[of(s)].name} (${WORLD[of(s)].does}). Topic: ${s.title}.
+const WRITER = (w, facts) => `${w === 'dxb' ? `Write today's Instagram Reel script from this Muse summary of my Dubai application. Tell viewers where it stands today. Use only these facts, and leave out names, prices, keys and links:\n\n${facts}` : facts ? `Write today's Instagram Reel script on this topic. Check the facts on the web first and list your sources:\n\n${facts}` : 'Search the web for what people in India are most curious about in AI right now: news from the last 3 days, viral tools, jobs, money, apps. Pick the strongest topic, check it with two trustworthy sources and list them. No rumours or politics. Then write today\'s Instagram Reel script on it.'}
 
-My facts, the only ones you may use:
-${s.facts || '(ask me)'}
-
-${of(s) === 'dxb' ? 'Hindi and English together, about half and half, in Roman letters, for every age group in India, from students to grandparents. Key ideas in simple Hindi, punchy lines in English. Respectful "aap", no slang, everyday Indian comparisons for technical words.' : 'Light Hinglish in Roman letters, prompts in English.'} 64 to 85 words, 5 to 7 short paragraphs. The first line must stop the scroll. Psychologically gripping, never fake. No invented numbers, clients or results. One line asking people to tag, save or comment. End with: "I'm Shrey, ${of(s) === 'dxb' ? 'aapka' : 'tumhara'} AI engineer dost. ${of(s) === 'dxb' ? 'Ye hai DXB Lab. Follow karo. Every Sunday, ek naya episode.' : 'Follow Promptopia. Roz ek nayi AI trick.'}" Then write the Instagram caption with at most 5 hashtags.`;
-function points(s) {   // his facts in, a script out
-  const t = el('textarea', { id: 'facts', rows: 6, maxlength: 4000, value: s?.facts || '', placeholder: 'Type it, or tap the mic on your keyboard and just talk' });
-  const go1 = ib('pen', 'Write my script', async () => { if (t.value.trim().length < 12) { t.focus(); throw new Error('Add a little more first'); } s ? await api('write', { n: s.n, facts: t.value }) : await api('idea', { brand: world, facts: t.value }); toast(S.mac ? 'Claude is writing it. You will be notified.' : 'Saved. Claude writes it when your Mac is on.'); shut?.(); await load(true); if (!s) go('scripts'); }, 'go wide');
-  return [t, go1, ib('chat', 'Use the Claude app instead', async () => { if (!t.value.trim()) { t.focus(); throw new Error('Add your points first'); } await copy(WRITER({ ...(s || { title: 'my idea', brand: world }), facts: t.value }), 'Prompt'); sheet('Write it in the Claude app', el('p', {}, 'The prompt is copied. Paste it in Claude, copy the script it writes, then come back here.'), el('a', { class: 'b go wide', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude'), s && ib('edit', 'Paste my script', () => editScript(s), 'wide')); }, 'quiet')];
+I am Shrey, an AI engineer. Series: ${WORLD[w].name}, ${WORLD[w].does}. ${w === 'dxb' ? 'Hindi and English together, about half and half, in Roman letters, for every age group in India. Respectful "aap", no slang, everyday Indian comparisons for technical words.' : 'Light Hinglish in Roman letters, prompts in English. Give one thing to try, such as a prompt to copy.'} 64 to 85 words, 5 to 7 short paragraphs. The first line must stop the scroll. Psychologically gripping, never fake. One line asking people to tag, save or share. End with: "I'm Shrey, ${w === 'dxb' ? 'aapka AI engineer dost. Ye hai DXB Lab. Follow karo, kal ka update miss mat karna.' : 'tumhara AI engineer dost. Follow Promptopia. Roz ek nayi AI trick.'}" Then write the Instagram caption with at most 5 hashtags.`;
+const ask = async (w, facts) => { await api('daily', { brand: w, facts }); shut?.(); toast(S.mac ? w === 'dxb' ? 'Claude is writing it.' : 'Claude is checking the web.' : 'Saved. Claude starts when your Mac is on.'); await load(true); go('today'); };
+const byApp = (w, facts) => ib('chat', 'Use the Claude app instead', async () => { const f = facts(); if (w === 'dxb' && !f) throw new Error('Paste the summary first'); await copy(WRITER(w, f), 'Prompt'); sheet('Write it in the Claude app', el('p', {}, 'The prompt is copied. Paste it in Claude, then bring the script back here.'), el('a', { class: 'b go wide', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude'), ib('edit', 'Add the script', () => bring(w, f), 'wide')); }, 'quiet');
+function bring(w, facts) {   // a script written in the Claude app
+  const a = el('input', { maxlength: 60 }), t = el('textarea', { rows: 8, maxlength: 4000 }), c = el('textarea', { rows: 5, maxlength: 2200 });
+  sheet('Add today\'s script', el('label', {}, 'Title', a), el('label', {}, 'What you say', t), el('label', {}, 'Instagram caption', c), ib('check', 'Save script', async () => { if (!t.value.trim()) { t.focus(); throw new Error('Paste the script first'); } await api('daily', { brand: w, facts, text: t.value, title: a.value, caption: c.value }); shut?.(); toast('Script saved'); await load(true); go('today'); }, 'go wide'));
+}
+function feed(w, old = '') {   // the Muse summary, or his own topic
+  const t = el('textarea', { id: 'facts', rows: 7, maxlength: 12000, value: old, placeholder: w === 'dxb' ? 'Paste the Muse summary here' : 'For example: everyone is talking about the new phone AI' });
+  const f = () => t.value.trim(), paste = navigator.clipboard?.readText && ib('copy', 'Paste', async () => { try { t.value = await navigator.clipboard.readText(); } catch { t.focus(); throw new Error('Hold the box and tap Paste'); } }, 'wide');
+  return [t, paste, ib('pen', 'Write my script', async () => { if (f().length < 12) { t.focus(); throw new Error(w === 'dxb' ? 'Paste the summary first' : 'Add a little more first'); } await ask(w, f()); }, 'go wide'), byApp(w, f)].filter(Boolean);
+}
+const again = s => of(s) === 'dxb' ? sheet('New Muse summary', el('p', { class: 'dim' }, 'This replaces today\'s script.'), ...feed('dxb', s.facts)) : sheet('Another topic', el('p', { class: 'dim' }, 'This replaces today\'s script.'), ib('plan', 'Find another one on the web', () => ask('pro', ''), 'go wide'), el('p', {}, 'Or give your own topic:'), ...feed('pro'));
+function empty(w, s) {   // today, before there is a script
+  const c = el('section', { class: 'card glass script' }), wait = s && (s.want === 'queued' || s.want === 'writing');
+  if (wait) c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, !S.mac ? 'Claude starts when your Mac is on.' : w === 'dxb' ? 'Claude is writing your script.' : 'Claude is checking what people are talking about today. This takes a few minutes.')), byApp(w, () => s.facts || ''));
+  else {
+    if (s?.want === 'failed') c.append(el('p', { class: 'warn' }, s.note || 'The script was not written. Try again.'));
+    if (w === 'dxb') c.append(el('h2', {}, 'What happened in Dubai today?'), el('p', { class: 'dim' }, 'Paste the summary from Muse. Claude turns it into today\'s script.'), ...feed(w, s?.facts));
+    else c.append(el('h2', {}, 'What is everyone talking about?'), el('p', { class: 'dim' }, 'Every morning after 6, Claude checks the web and writes a script on the topic people care about most. Your Mac must be on.'), ib('plan', 'Find today\'s topic', () => ask('pro', ''), 'go wide'), ib('bulb', 'Use my own topic', () => sheet('Your topic', ...feed('pro')), 'wide'), byApp(w, () => ''));
+  }
+  return c;
 }
 function editScript(s) {
   const a = el('input', { value: s.title, maxlength: 80 }), t = el('textarea', { rows: 12, maxlength: 4000, value: s.text });
@@ -185,12 +200,6 @@ function editScript(s) {
 let tab = 'script';
 function script(s, hero) {
   const w = of(s), c = el('section', { class: 'card glass script' }), label = el('p', { class: 'dim' }, `${tag(s)}, ${s.date === day(new Date()) ? 'today' : date(s.date)}`, s.done && el('span', { class: 'pill vi' }, 'Filmed'));
-  if (!s.text) {
-    c.append(label, el('h2', {}, s.title));
-    if (s.want === 'queued' || s.want === 'writing') c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, s.want === 'writing' ? 'Claude is writing your script.' : S.mac ? 'Claude starts in a moment.' : 'Claude writes it when your Mac is on.')), ib('edit', 'I will write it myself', () => editScript(s), 'quiet'));
-    else c.append(...[s.want === 'failed' && el('p', { class: 'warn' }, 'The script was not written. Try again.'), s.ask && el('p', { class: 'ask' }, s.ask)].filter(Boolean), el('p', { class: 'dim' }, 'Answer in your own words. Claude turns it into a script and uses only what you say.'), ...points(s));
-    return c;
-  }
   const text = el('textarea', { id: 'cap', rows: 13, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), save = async () => { const v = text.value.trim(); if (v === s.caption) return; await api('caption', { n: s.n, caption: v }); s.caption = v; toast('Caption saved'); }; text.onchange = () => save().catch(e => toast(e.message));
   const body = el('div', { class: 'txt' }); let bar = el('div');
   const paint = () => {
@@ -198,8 +207,9 @@ function script(s, hero) {
     if (tab === 'script') body.replaceChildren(...rich(s.text), s.note ? el('p', { class: 'dim' }, 'On screen: ' + s.note) : '');
     else body.replaceChildren(text, el('p', { class: 'dim' }, 'This goes on Instagram with the reel. Tap to edit. You can still change it before it posts.'));
   };
-  c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => film(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask && !s.done ? el('p', { class: 'ask' }, 'Check first: ' + s.ask) : '', bar, body); paint();
-  c.append(el('div', { class: 'row three' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')), ib('edit', 'Edit', () => tab === 'script' ? editScript(s) : text.focus()), ib(s.done ? 'back' : 'check', s.done ? 'Not filmed' : 'Filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'))));
+  c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => film(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask || s.src?.length ? el('div', { class: 'ask' }, s.ask && el('p', {}, s.ask), (s.src || []).map(x => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title || new URL(x.url).hostname))) : '', bar, body); paint();
+  c.append(el('div', { class: 'row three' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')), ib('edit', 'Edit', () => tab === 'script' ? editScript(s) : text.focus()), ib(s.done ? 'back' : 'check', s.done ? 'Not filmed' : 'Filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Not filmed' : 'Marked as filmed'))));
+  if (!s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? 'New Muse summary' : 'Another topic', () => again(s), 'quiet'));
   return c;
 }
 
@@ -236,7 +246,7 @@ function handoff(s, file, notes = '') {
 }
 function plus() {
   const s = current();
-  sheet('Create', s?.text && choice('cam', 'Film with the prompter', `${tag(s)} ${s.title}`, () => film(s)), choice('up', 'Add a video', 'Claude names it and writes the caption', () => add(null)), choice('bulb', 'Save an idea', 'Claude turns it into a script', () => sheet('New idea', el('p', {}, world === 'dxb' ? 'What happened in your Dubai work? What should people learn?' : 'What did you notice, learn or try with AI?'), ...points(null))));
+  sheet('Create', s?.text && choice('cam', 'Film with the prompter', `${tag(s)} ${s.title}`, () => film(s)), choice('up', 'Add a video', 'Claude names it and writes the caption', () => add(null)), !s?.done && choice('bulb', world === 'dxb' ? 'Paste a Muse summary' : 'Use my own topic', 'Claude turns it into today\'s script', () => sheet(world === 'dxb' ? 'Muse summary' : 'Your topic', ...feed(world))));
 }
 
 // ---------- film: camera and prompter in one ----------
@@ -271,8 +281,7 @@ function review(s, f) {
 // ---------- one reel ----------
 function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
-  if (w === 'dxb') while (d.getDay()) d.setDate(d.getDate() + 1);   // DXB LAB goes out on Sundays
-  for (let k = 0; ; d.setDate(d.getDate() + WORLD[w].step)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
+  for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
 function detail(v) {
   const auto = S.insta && !S.insta.error, out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)], s = S.scripts.find(x => x.n === v.script_n);
@@ -304,24 +313,17 @@ function detail(v) {
 const more = v => [v.save && !BUSY.includes(v.status) && v.status !== 'manual' && el('a', { class: 'b quiet', href: v.save }, icon('save'), el('span', {}, 'Save video')), !['working', 'posting'].includes(v.status) && up?.job?.id !== v.id && ib('bin', 'Delete', async b => { if (!sure(b, 'Tap again to delete', 'Delete')) return; await api('remove', { id: v.id }); toast('Deleted. The copy on your Mac stays.'); await load(true); go('reels'); }, 'quiet danger')];
 
 // ---------- screens ----------
-let list = 'todo';
-const mine = a => a.filter(x => of(x) === world), plan = () => mine(S.scripts).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n);
-function current() {   // PROMPTOPIA: only today's script, filmed or not. DXB LAB: this week's episode, which stays until the next Sunday
-  const t = day(new Date()); if (world !== 'dxb') return plan().find(x => x.date === t);
-  const w = new Date(); w.setDate(w.getDate() - 6); return plan().filter(x => x.date <= t && x.date >= day(w)).pop() || plan().find(x => x.date > t);
-}
+const mine = a => a.filter(x => of(x) === world), current = (k = day(new Date())) => mine(S.scripts).find(x => x.date === k);
 const SCREEN = {
   today() {
-    const vs = mine(S.videos), need = vs.filter(v => NEED.includes(v.status)), busy = vs.filter(v => BUSY.includes(v.status) || v.status === 'posting'), s = current(), early = s && s.date > day(new Date());
-    return [...masthead(), setup(), week(), ...need.map(big), progress(), ...busy.map(v => el('button', { type: 'button', class: 'card glass live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))),
-      el('h1', { class: 'gap' }, !s ? 'Nothing to film' : s.done ? 'Filmed for now' : early ? 'Coming up' : s.text ? world === 'dxb' ? 'This week\'s episode' : 'Ready to film' : 'Tell your story'), s ? script(s, true) : el('p', { class: 'empty' }, 'No script is planned for today. Tap + to save an idea, and Claude writes the script.')];
-  },
-  scripts() {
-    const all = plan(), s = open != null && S.scripts.find(x => x.n === open), n = all.filter(x => x.done).length, drop = s && !s.done && ib('bin', 'Remove from plan', async b => { if (!sure(b, 'Tap again to remove', 'Remove from plan')) return; await api('drop', { n: s.n }); toast('Removed from the plan'); await load(true); go('scripts'); }, 'quiet danger');
-    if (s) return [back('scripts', 'Plan'), progress(), script(s), drop && el('section', { class: 'plain' }, drop)];
-    const show = all.filter(x => x.done === (list === 'done'));
-    return [...masthead(), head('Plan', `${n} of ${all.length} filmed`), el('div', { class: 'meter' }, el('i', { style: `width:${n / Math.max(1, all.length) * 100}%` })), tabs([['todo', 'To film'], ['done', 'Filmed']], list, k => { list = k; drawn = ''; draw(); }),
-      el('div', { class: 'list glass' }, show.length ? show.map(x => el('button', { type: 'button', class: 'line', onclick: () => go('scripts', x.n) }, el('span', { class: 'num' }, pad(num(x))), el('span', {}, el('strong', {}, x.title), el('span', { class: 'dim' }, (x.date === day(new Date()) ? 'Today' : date(x.date)) + (x.want === 'failed' ? ', not written' : x.want ? ', Claude is writing' : x.text ? '' : ', needs your points'))))) : el('p', { class: 'empty' }, list === 'done' ? 'Scripts you film appear here.' : 'Everything is filmed.'))];
+    const now = day(new Date()), k = sel || now, s = current(k), out = [...masthead(), setup(), days()];
+    if (k !== now) {   // another day: what was filmed, posted or is scheduled
+      const vs = onDay(k), name = date(k); out.push(el('h1', { class: 'gap' }, name), ...vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${LABEL[v.status]}, ${sub(v)}`, () => go('reels', v.id))));
+      if (s?.text) out.push(script(s)); else if (!vs.length || k < now) out.push(el('p', { class: 'empty' }, k > now ? `${WORLD[world].name}'s script is made on the day itself, so it is fresh.` : `No ${WORLD[world].name} script on this day.`)); return out;
+    }
+    const vs = mine(S.videos), need = vs.filter(v => NEED.includes(v.status)), busy = vs.filter(v => BUSY.includes(v.status) || v.status === 'posting');
+    return [...out, ...need.map(big), progress(), ...busy.map(v => el('button', { type: 'button', class: 'card glass live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))),
+      el('h1', { class: 'gap' }, s?.done ? 'Filmed for today' : s?.text ? 'Ready to film' : 'Today\'s script'), s?.text ? script(s) : empty(world, s)];
   },
   reels() {
     const v = open && S.videos.find(x => x.id === open); if (v) return detail(v); const l = mine(S.videos);
@@ -332,22 +334,22 @@ const SCREEN = {
     const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
     const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
     return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
-      el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA, every day'), time('dxb', 'DXB LAB, on Sundays')),
+      el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
       el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
 };
 function draw() {
   if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open); if (v) world = of(v); document.body.dataset.world = world;
-  const sig = JSON.stringify([day(new Date()), world, view, open, list, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text.length]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text.length]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
   const n = waiting(world), tabOf = (k, t, i) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(i), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null);
   $('nav').hidden = world === 'roam'; document.body.classList.toggle('deep', !!v && ['review', 'approved'].includes(v.status));
-  $('nav').replaceChildren(el('div', { class: 'glass' }, tabOf('today', 'Today', 'today'), tabOf('scripts', 'Plan', 'plan'), tabOf('reels', 'Reels', 'reels')), el('button', { type: 'button', class: 'plus', 'aria-label': 'Create', onclick: plus }, icon('plus')));
+  $('nav').replaceChildren(el('div', { class: 'glass' }, tabOf('today', 'Today', 'today'), tabOf('reels', 'Reels', 'reels')), el('button', { type: 'button', class: 'plus', 'aria-label': 'Create', onclick: plus }, icon('plus')));
   app.replaceChildren(...SCREEN[view]().flat(3).filter(x => x != null && x !== false));
 }
 async function load(now) { S = await api('state'); if (now) { drawn = ''; document.activeElement?.blur?.(); } draw(); }
-const reach = id => { const m = /^s(\d+)$/.exec(id); if (!m) return go('reels', id); const s = S?.scripts.find(x => x.n === Number(m[1])); if (s) world = of(s); go('scripts', Number(m[1])); };   // from a notification
+const reach = id => { const m = /^s(\d+)$/.exec(id); if (!m) return go('reels', id); const s = S?.scripts.find(x => x.n === Number(m[1])); if (s) world = of(s); go('today', null, s && s.date !== day(new Date()) ? s.date : null); };   // from a notification
 
 // ---------- start ----------
 document.body.dataset.world = world; let first = null;
