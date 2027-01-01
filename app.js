@@ -255,33 +255,51 @@ function film(s) {
   if (!navigator.mediaDevices?.getUserMedia || !type) return sheet('Filming is not available here', el('p', {}, 'This browser cannot record MP4 video. Film with your camera app, then add the video.'), ib('up', 'Add a video', () => add(s), 'go wide'));
   const words = plain(s.text).split(/\s+/).length; let wpm = Number(store.get('wpm')) || 150, size = Number(store.get('psize')) || 30, stream, rec, parts = [], y = 0, last = 0, run = false, raf, lock, t0, dead = false;
   const cam = el('video', { playsinline: true, autoplay: true, class: 'cam' }); cam.muted = true;
-  const ears = new (window.AudioContext || window.webkitAudioContext)(), an = ears.createAnalyser(), buf = new Float32Array(an.fftSize = 2048), level = el('i'), mic = el('span', { class: 'mic', role: 'img', 'aria-label': 'Microphone level' }, icon('mic'), el('span', {}, level)), heard = [], hint = el('p', { class: 'dim' }, 'Say something. The bar at the top should move.'); ears.resume?.().catch(() => {});
-  const listen = () => { an.getFloatTimeDomainData(buf); let q = 0; for (const x of buf) q += x * x; const db = 10 * Math.log10(q / buf.length + 1e-9); level.style.width = Math.max(0, Math.min(100, (db + 62) * 2)) + '%'; if (rec?.state === 'recording') { heard.push(db); if (heard.length === 30 || heard.length % 60 === 0) hint.textContent = Math.max(...heard.slice(-30)) < -44 ? 'I can hardly hear you. Come closer or speak up.' : 'Tap the words to pause or go on'; } }; const pulse = setInterval(listen, 100);
+  const mic = el('span', { class: 'mic' }, icon('mic'), el('span', {}, 'Microphone')), hint = el('p', { class: 'dim' }, 'Tap the words to pause or go on');
   const copyBox = el('div', { class: 'lines', style: `font-size:${size}px` }, rich(s.text)), pane = el('div', { class: 'pane' }, copyBox), clock = el('span', { class: 'pill' }, 'Ready'), count = el('div', { class: 'count' });
   const place = () => { copyBox.style.transform = `translateY(${-y}px)`; };
   const roll = t => { if (run) { y += (t - last) / 1000 * copyBox.scrollHeight / (words / wpm * 60); place(); } last = t; if (rec?.state === 'recording') { const n = Math.floor((Date.now() - t0) / 1000); clock.textContent = `${Math.floor(n / 60)}:${pad(n % 60)}`; } raf = requestAnimationFrame(roll); };
-  const close = () => { dead = true; run = false; clearInterval(pulse); ears.close?.().catch(() => {}); cancelAnimationFrame(raf); if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } stream?.getTracks().forEach(t => t.stop()); lock?.release?.(); box.remove(); document.body.classList.remove('filming'); };
+  const close = () => { dead = true; run = false; cancelAnimationFrame(raf); if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } stream?.getTracks().forEach(t => t.stop()); lock?.release?.(); box.remove(); document.body.classList.remove('filming'); };
   const rb = el('button', { type: 'button', class: 'rec', 'aria-label': 'Start recording', onclick: async () => {
     if (rec?.state === 'recording') { run = false; return rec.stop(); } if (!stream || count.textContent) return;
     y = 0; place(); tools.hidden = true; for (const n of [3, 2, 1]) { count.textContent = n; await new Promise(z => setTimeout(z, 800)); if (dead) return; } count.textContent = '';
-    parts = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6, audioBitsPerSecond: 16e4 }); rec.ondataavailable = e => e.data.size && parts.push(e.data);
-    rec.onstop = () => { const f = new File(parts, `${tag(s)} take.mp4`, { type: 'video/mp4' }); close(); review(s, f, quiet(heard)); }; heard.length = 0; rec.start(1000); t0 = Date.now(); run = true; rb.classList.add('on'); rb.setAttribute('aria-label', 'Stop recording');
+    parts = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 }); rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    rec.onstop = () => { const f = new File(parts, `${tag(s)} take.mp4`, { type: 'video/mp4' }); close(); review(s, f); }; rec.start(1000); t0 = Date.now(); run = true; rb.classList.add('on'); rb.setAttribute('aria-label', 'Stop recording');
   } });
   const slide = (label, min, max, val, on) => { const r = el('input', { type: 'range', min, max, value: val }); r.oninput = () => on(Number(r.value)); return el('label', {}, label, r); };
   const tools = el('div', { class: 'tools' }, slide('Speed', 100, 220, wpm, v => { wpm = v; store.set('wpm', v); }), slide('Text size', 22, 46, size, v => { size = v; store.set('psize', v); copyBox.style.fontSize = v + 'px'; }));
   const box = el('div', { class: 'film', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Film' }, cam, pane, count, el('div', { class: 'bar' }, el('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x')), mic, clock), el('div', { class: 'ctl' }, tools, rb, hint));
   pane.onclick = () => { if (rec?.state === 'recording') run = !run; };
   document.body.append(box); document.body.classList.add('filming'); raf = requestAnimationFrame(roll);
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
-    .then(async x => { if (dead) return x.getTracks().forEach(t => t.stop()); stream = x; cam.srcObject = x; ears.createMediaStreamSource(x).connect(an); ears.resume?.().catch(() => {}); lock = await navigator.wakeLock?.request('screen').catch(() => null); }).catch(() => { close(); sheet('Camera is blocked', el('p', {}, 'Allow the camera and microphone for this app in your phone settings, or film with your camera app and add the video.'), ib('up', 'Add a video', () => add(s), 'go wide')); });
+  // the phone's own microphone at full quality; a Bluetooth headset or smart glasses would record like a phone call
+  const sound = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: { ideal: 48000 } }, wireless = n => /bluetooth|airpod|buds|headset|hands.?free|glasses|ray.?ban|meta|beats|watch/i.test(n);
+  const setMic = t => { const n = t?.label || 'Microphone', bad = wireless(n) || (t?.getSettings?.().sampleRate || 48000) < 32000; mic.lastChild.textContent = n.replace(/ ?microphone$/i, '') || n; mic.classList.toggle('bad', bad); hint.textContent = bad ? 'This microphone sounds like a phone call. Turn off Bluetooth for a clear voice.' : 'Tap the words to pause or go on'; };
+  const own = async x => {   // swap to the built-in microphone when the phone picked another one
+    let t = x.getAudioTracks()[0]; const all = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(d => d.kind === 'audioinput'), best = all.find(d => /iphone|ipad|built.?in|internal|phone/i.test(d.label) && !wireless(d.label));
+    if (t && best && best.label !== t.label) try { const y = await navigator.mediaDevices.getUserMedia({ audio: { ...sound, deviceId: { exact: best.deviceId } } }); x.removeTrack(t); t.stop(); t = y.getAudioTracks()[0]; x.addTrack(t); } catch { /* keeps the first one */ }
+    setMic(t); return x;
+  };
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: sound }).then(own)
+    .then(async x => { if (dead) return x.getTracks().forEach(t => t.stop()); stream = x; cam.srcObject = x; lock = await navigator.wakeLock?.request('screen').catch(() => null); }).catch(() => { close(); sheet('Camera is blocked', el('p', {}, 'Allow the camera and microphone for this app in your phone settings, or film with your camera app and add the video.'), ib('up', 'Add a video', () => add(s), 'go wide')); });
 }
 function quiet(db) {   // ten levels a second: is the voice missing at the start, or everywhere?
   if (db.length < 30) return ''; const top = [...db].sort((a, b) => b - a)[Math.floor(db.length * .1)]; if (top < -46) return 'Your voice is very quiet in this take. Film it again, closer to the phone.';
   let i = 0; while (i + 10 < db.length && Math.max(...db.slice(i, i + 10)) < top - 14) i++; return i >= 15 ? `The first ${Math.round((i + 9) / 10)} seconds are almost silent. If you were speaking there, film it again.` : '';
 }
-function review(s, f, warn = '') {
+async function take(f) {   // after filming: was the voice recorded clearly?
+  const b = new DataView(await f.slice(0, 3e5).arrayBuffer()); let rate = 0;
+  for (let i = 0; i + 32 < b.byteLength; i++) if (b.getUint32(i) === 0x6d703461 && b.getUint32(i + 4) === 0) { rate = b.getUint32(i + 28) >>> 16; break; }   // the sound track's sample rate
+  if (rate && rate < 32000) return 'Your voice was recorded in phone-call quality. Turn off Bluetooth (headphones, smart glasses) and film again.';
+  const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, a = (await new C(1, 1, 44100).decodeAudioData(await f.arrayBuffer())), d = a.getChannelData(0), h = Math.floor(a.sampleRate / 10), db = [];
+  for (let i = 0; i + h <= d.length; i += h) { let q = 0; for (let k = i; k < i + h; k += 4) q += d[k] * d[k]; db.push(10 * Math.log10(q * 4 / h + 1e-9)); }
+  const o = new C(1, d.length, a.sampleRate), n = o.createBufferSource(), hp = o.createBiquadFilter(), hp2 = o.createBiquadFilter(); n.buffer = a; hp.type = hp2.type = 'highpass'; hp.frequency.value = hp2.frequency.value = 2400; n.connect(hp).connect(hp2).connect(o.destination); n.start();
+  const hi = (await o.startRendering()).getChannelData(0); let x = 0, y = 0; for (let i = 0; i < d.length; i += 3) { x += hi[i] * hi[i]; y += d[i] * d[i]; }
+  return quiet(db) || (10 * Math.log10((x + 1e-9) / (y + 1e-9)) < -23 ? 'Your voice sounds muffled. Turn off Bluetooth, keep the phone closer and film again, or use your teleprompter app.' : '');
+}
+function review(s, f) {
+  const note = el('p', { class: 'dim', role: 'status' }, 'Checking your voice...'); take(f).then(w => { note.textContent = w || 'Your voice sounds clear.'; note.className = w ? 'warn' : 'dim'; }).catch(() => { note.textContent = 'Play a few seconds to check your voice.'; });
   const u = URL.createObjectURL(f), can = navigator.canShare?.({ files: [f] });
-  sheet('Keep this take?', warn && el('p', { class: 'warn', role: 'alert' }, warn), el('video', { src: u, controls: true, playsinline: true }), ib('check', 'Use this take', () => add(s, f), 'go wide'), el('div', { class: 'row' }, ib('cam', 'Film again', b => { if (sure(b, 'Tap again', 'Film again')) film(s); }), can && ib('save', 'Save to phone', () => navigator.share({ files: [f] }).catch(() => {}))));
+  sheet('Keep this take?', note, el('video', { src: u, controls: true, playsinline: true }), ib('check', 'Use this take', () => add(s, f), 'go wide'), el('div', { class: 'row' }, ib('cam', 'Film again', b => { if (sure(b, 'Tap again', 'Film again')) film(s); }), can && ib('save', 'Save to phone', () => navigator.share({ files: [f] }).catch(() => {}))));
 }
 
 // ---------- one reel ----------
@@ -289,7 +307,7 @@ function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
   for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
-const FIXES = ['My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
+const FIXES = ['Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
 function fix(v) {   // say what is wrong; Claude changes only that
   const busy = BUSY.includes(v.status), t = el('textarea', { id: 'chg', rows: 3, maxlength: 3000, placeholder: 'For example: at 0:05 my voice is cut, keep that line' });
   return el('section', { class: 'card glass' }, el('h3', {}, 'What should change?'), v.next && el('p', { class: 'ask' }, 'Next: ' + v.next), el('div', { class: 'chips' }, FIXES.map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + '. ' : '') + x + (x.endsWith(':') ? ' ' : ''); t.focus(); } }, x))), t,
