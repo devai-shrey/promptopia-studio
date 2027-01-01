@@ -1,4 +1,4 @@
-// PROMPTOPIA Studio API. One function: the phone app, the Mac and the minute timer all call it.
+// SHAI API (PROMPTOPIA, DXB LAB and later ROAM). One function: the phone app, the Mac and the minute timer all call it.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import webpush from "npm:web-push@3.6.7";
 
@@ -125,24 +125,51 @@ const clearRaw = async (v: Row) => { if (v.raw?.n && !v.raw.gone) { await media.
 const act: Record<string, (b: Row) => Promise<unknown>> = {
   // --- phone
   async state() {
-    const [scripts, videos, seen, time, k] = await Promise.all([db.from("scripts").select().order("n").then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(60).then(ok), get("mac_seen"), get("post_time"), vapid()]);
+    const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().order("n").then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
     let insta: Row = null; try { const a = await account(); insta = a && { name: a.name, type: a.type }; } catch (e) { insta = { error: (e as Error).message }; }
-    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
-    return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, insta, vapid: k.publicKey };
+    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
+    return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey };
   },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
+  async script(b) {   // his own edit of the words or the title
+    const t = str(b.text, 4000), u: Row = { text: t, want: null }; if (b.title != null) { u.title = str(b.title, 80); if (!u.title) throw new Bad("Give it a title"); } ok(await db.from("scripts").update(u).eq("n", Number(b.n))); return {};
+  },
+  async write(b) {    // his points become a script: the Mac's Claude writes it
+    const f = str(b.facts, 4000); if (f.length < 12) throw new Bad("Add a little more first");
+    const s = ok(await db.from("scripts").select("n,done").eq("n", Number(b.n)).maybeSingle()) as Row; if (!s) throw new Bad("Script not found", 404); if (s.done) throw new Bad("This one is already filmed");
+    ok(await db.from("scripts").update({ facts: f, want: "queued", want_at: null }).eq("n", s.n)); return {};
+  },
+  async idea(b) {     // a new idea goes to the end of that plan
+    const brand = b.brand === "dxb" ? "dxb" : "pro", f = str(b.facts, 4000); if (f.length < 12) throw new Bad("Add a little more first");
+    const l = ok(await db.from("scripts").select("n,date").eq("brand", brand).order("date", { ascending: false })) as Row[], n = Math.max(brand === "dxb" ? 1000 : 1, ...l.map((x) => x.n)) + 1;
+    const d = new Date(Math.max(Date.parse(l[0]?.date ?? now().slice(0, 10)), Date.now() - 864e5) + (brand === "dxb" ? 7 : 1) * 864e5).toISOString().slice(0, 10);
+    ok(await db.from("scripts").insert({ n, date: d, title: str(f.split("\n")[0], 60), text: "", brand, facts: f, want: "queued" })); return { n };
+  },
+  async drop(b) {     // take an unfilmed script out of the plan
+    ok(await db.from("scripts").delete().eq("n", Number(b.n)).eq("done", false)); return {};
+  },
   async caption(b) { const c = caption(b.caption); ok(await db.from("scripts").update({ caption: c }).eq("n", Number(b.n))); return {}; },
+  async final(b) {    // a reel finished in the Claude app or anywhere else: no editing, straight to review
+    const size = Number(b.size); if (!(size > 0 && size <= 50 * MB)) throw new Bad("The finished reel must be under 50 MB");
+    const r = ok(await db.from("videos").insert({ title: str(b.title, 80) || NEW, caption: caption(b.caption), brand: b.brand === "dxb" ? "dxb" : "pro", script_n: Number(b.script) || null, raw: { final: true, size } }).select().single()) as Row;
+    return { id: r.id, part: size, urls: [await upUrl(`out/${r.id}/v1.mp4`)], thumb: await upUrl(`out/${r.id}/v1.jpg`) };
+  },
   async add(b) {
     const size = Number(b.size); if (!/\.(mp4|mov|m4v)$/i.test(str(b.name, 200))) throw new Bad("Choose an MP4 or MOV video"); if (!(size > 0 && size <= MAX)) throw new Bad("The video must be under 600 MB");
-    const part = Math.max(2 * MB, Math.ceil(size / 100 / MB) * MB), n = Math.ceil(size / part), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || NEW, caption: caption(b.caption), notes: str(b.notes, 3000), lang: b.lang === "hi" ? "hi" : "en", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
+    const part = Math.max(2 * MB, Math.ceil(size / 100 / MB) * MB), n = Math.ceil(size / part), r = ok(await db.from("videos").insert({ title: str(b.title, 80) || NEW, caption: caption(b.caption), notes: str(b.notes, 3000), lang: "en", brand: b.brand === "dxb" ? "dxb" : "pro", script_n: Number(b.script) || null, raw: { n, size, name: str(b.name, 200) } }).select().single()) as Row;
     const urls = await Promise.all(parts(r.id, n).map(async (p) => await upUrl(p))); return { id: r.id, part, urls };
   },
   async uploaded(b) {
-    const v = await video(b.id), l = ok(await media.list(`raw/${v.id}`, { limit: 1000 })) as Row[], got = l.reduce((s, f) => s + (f.metadata?.size ?? 0), 0);
+    const v = await video(b.id);
+    if (v.raw.final) {
+      const o = ok(await media.list(`out/${v.id}`)) as Row[]; if (o.find((f) => f.name === "v1.mp4")?.metadata?.size !== v.raw.size) throw new Bad("Part of the video is missing. Please upload it again.");
+      await move(v.id, ["uploading"], { status: "review", step: "Ready for you", version: 1, preview: `out/${v.id}/v1.mp4`, thumb: o.some((f) => f.name === "v1.jpg") ? `out/${v.id}/v1.jpg` : null }); if (v.script_n) await act.done({ n: v.script_n, done: true }); return {};
+    }
+    const l = ok(await media.list(`raw/${v.id}`, { limit: 1000 })) as Row[], got = l.reduce((s, f) => s + (f.metadata?.size ?? 0), 0);
     if (got !== v.raw.size) throw new Bad("Part of the video is missing. Please upload it again.");
     await move(v.id, ["uploading"], { status: "queued", step: "Waiting for your Mac" }); if (v.script_n) await act.done({ n: v.script_n, done: true }); return {};
   },
-  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); await move((await video(b.id)).id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
+  async change(b) { const t = str(b.text, 3000); if (!t) throw new Bad("Say what to change"); const v = await video(b.id); if (v.raw.final) throw new Bad("This reel was finished outside the Mac. Ask for changes in that Claude chat, then add the new version."); await move(v.id, ["review", "approved"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
   async approve(b) {
     const v = await video(b.id), at = new Date(b.at); if (isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
     const cap = caption(b.caption);
@@ -157,7 +184,7 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async remove(b) {
     const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); const p = [v.preview, v.thumb].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
   },
-  async settime(b) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad("Choose a time"); await set("post_time", b.time); return {}; },
+  async settime(b) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad("Choose a time"); await set(b.brand === "dxb" ? "post_time_dxb" : "post_time", b.time); return {}; },
   async sub(b) {
     const e = String(b.sub?.endpoint ?? ""); if (!/^https:\/\/([\w-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|windows\.com)\//.test(e)) throw new Bad("This browser cannot get notifications");
     ok(await db.from("subs").upsert({ endpoint: e, sub: b.sub })); return { sent: await notify("Notifications are on", "You will hear when a reel is ready for you.") };
@@ -166,10 +193,20 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async claim(b) {
     await set("mac_seen", Date.now()); const have = new Set<string>((b.have ?? []).map(String));
     const rows = ok(await db.from("videos").select("*, scripts(text)").in("status", ["queued", "working"]).order("created_at").limit(50)) as Row[];
-    const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) return {};
+    const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) {
+      if (b.v !== 2) return {};
+      // one script at a time; picked up again if the Mac stopped halfway for 15 minutes
+      const l = ok(await db.from("scripts").select().not("want", "is", null).order("n")) as Row[], w = l.find((x) => x.want === "queued" || x.want === "writing" && Date.now() - Date.parse(x.want_at) > 9e5); if (!w || l.some((x) => x !== w && x.want === "writing" && Date.now() - Date.parse(x.want_at) < 9e5)) return {};
+      ok(await db.from("scripts").update({ want: "writing", want_at: now() }).eq("n", w.n)); return { write: { n: w.n, brand: w.brand, title: w.title, ask: w.ask, facts: w.facts, text: w.text } };
+    }
     const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
     await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
-    return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, script: v.scripts?.text ?? "", feedback: v.feedback, caption: v.caption, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
+    return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, brand: v.brand, script: v.scripts?.text ?? "", feedback: v.feedback, caption: v.caption, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
+  },
+  async written(b) {
+    const s = ok(await db.from("scripts").select("n,title,want,brand").eq("n", Number(b.n)).maybeSingle()) as Row; if (!s || s.want !== "writing") return {};   // he edited it himself meanwhile
+    if (b.error) { ok(await db.from("scripts").update({ want: "failed" }).eq("n", s.n)); await notify("Script not written", `${s.title}. Open it and try again.`); return {}; }
+    ok(await db.from("scripts").update({ text: str(b.text, 4000), caption: str(b.caption, 2200), title: str(b.title, 60) || s.title, want: null }).eq("n", s.n)); await notify("Your script is ready", str(b.title, 60) || s.title, "s" + s.n); return {};
   },
   async step(b) { await set("mac_seen", Date.now()); await db.from("videos").update({ step: str(b.step, 100), updated_at: now() }).eq("id", (await video(b.id)).id).eq("status", "working"); return {}; },
   async have(b) { await clearRaw(await video(b.id)); return {}; },
@@ -185,7 +222,7 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
 Deno.serve(async (req) => {
   const out = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-  if (req.method !== "POST") return out({ error: "PROMPTOPIA Studio" }, 405);
+  if (req.method !== "POST") return out({ error: "SHAI" }, 405);
   try {
     const text = await req.text(); if (text.length > 60000) throw new Bad("Too long", 413);
     let b: Row; try { b = JSON.parse(text); } catch { throw new Bad("Bad request"); }

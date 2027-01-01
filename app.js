@@ -1,8 +1,8 @@
-// PROMPTOPIA Studio phone app. All data comes from the private API; the access key stays on this phone.
+// SHAI phone app. All data comes from the private API; the access key stays on this phone.
 const API = 'https://nfnsbgjemhpnasnzsawn.supabase.co/functions/v1/api';
 const $ = i => document.getElementById(i), app = $('app');
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
-let key = store.get('key'), S = null, view = 'today', open = null, up = null, timer, drawn = '';
+let key = store.get('key'), S = null, view = 'today', open = null, world = store.get('world') === 'dxb' ? 'dxb' : 'pro', up = null, timer, drawn = '';
 
 // ---------- helpers ----------
 function el(t, a, ...kids) {
@@ -34,7 +34,7 @@ const act = (a, b, msg) => async () => { await api(a, b); if (msg) toast(msg); a
 // ---------- sign in ----------
 function login(msg) {
   $('nav').hidden = true; const i = el('input', { id: 'code', type: 'password', autocomplete: 'off', autocapitalize: 'none', placeholder: 'Access code' });
-  app.replaceChildren(el('div', { class: 'card' }, el('h1', {}, 'Promptopia Studio'), el('p', {}, 'Scan the code that Studio shows on your Mac, or paste your access code here.'), msg && el('p', { class: 'danger', role: 'alert' }, msg), el('label', {}, 'Access code', i),
+  app.replaceChildren(el('div', { class: 'card glass' }, el('h1', {}, 'SHAI'), el('p', {}, 'Scan the code that Studio shows on your Mac, or paste your access code here.'), msg && el('p', { class: 'danger', role: 'alert' }, msg), el('label', {}, 'Access code', i),
     btn('Open my studio', async () => { const v = i.value.trim().replace(/^.*#k=/, ''); if (!v) return i.focus(); key = v; await load(true); store.set('key', v); }, 'go')));
 }
 
@@ -49,9 +49,9 @@ async function subscribe() {
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
   today: 'M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', scripts: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 16h6', reels: 'M4 5h16v14H4zM10 9.2v5.6l4.8-2.8z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14' };
+  up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
 const icon = n => { const e = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); e.append(p); return e; };
-const ib = (n, s, on, c = '') => { const b = btn('', on, c); b.append(icon(n), el('span', {}, s)); return b; };
+const ib = (n, s, on, c = '') => { const b = btn('', on, c); b.type = 'button'; b.append(icon(n), el('span', {}, s)); return b; };
 function canNotify() { return 'PushManager' in window && 'Notification' in window && (Notification.permission !== 'granted' || !store.get('push')); }
 function setup() {
   if (ios && !standalone) return el('div', { class: 'note' }, el('p', {}, 'For notifications, tap Share, then "Add to Home Screen". Open it from there and paste your access code.'), ib('copy', 'Copy access code', () => copy(key, 'Access code')));
@@ -62,9 +62,9 @@ function setup() {
 // ---------- upload ----------
 // Small pieces, each retried on its own. A piece is only given up when nothing at all has moved for 40 seconds.
 const PARALLEL = 3;
-const send = (url, blob, on) => new Promise((ok, no) => {
+const send = (url, blob, on, type = 'application/octet-stream') => new Promise((ok, no) => {
   const x = new XMLHttpRequest(); let t; const alive = () => { clearTimeout(t); t = setTimeout(() => x.abort(), 40000); }, end = f => () => { clearTimeout(t); f(); };
-  x.open('PUT', url); x.setRequestHeader('content-type', 'application/octet-stream'); x.upload.onprogress = e => { alive(); on(e.loaded); };
+  x.open('PUT', url); x.setRequestHeader('content-type', type); x.upload.onprogress = e => { alive(); on(e.loaded); };
   x.onload = end(() => x.status < 300 ? ok() : no(new Error('part ' + x.status))); x.onerror = x.onabort = end(() => no(new Error('network'))); alive(); x.send(blob);
 });
 const awake = () => new Promise(ok => { const f = () => { if (!document.hidden && navigator.onLine !== false) { document.removeEventListener('visibilitychange', f); removeEventListener('online', f); ok(); } }; document.addEventListener('visibilitychange', f); addEventListener('online', f); f(); });
@@ -72,8 +72,8 @@ const left = () => { const u = up, dt = (Date.now() - u.t0) / 1000, r = (u.sent 
 const say = () => up.stopped ? 'Paused. What was sent is saved.' : `${(up.sent / 1e6).toFixed(0)} of ${(up.file.size / 1e6).toFixed(0)} MB${left()}. Keep this open.`;
 async function upload(file, meta) {
   if (up) throw new Error('Another upload is running');
-  up = { title: meta.title, file, sent: 0, s0: 0, t0: Date.now() }; drawn = ''; draw();
-  try { up.job = await api('add', { ...meta, name: /\.(mp4|mov|m4v)$/i.test(file.name) ? file.name : 'clip.' + (file.type.includes('quicktime') ? 'mov' : 'mp4'), size: file.size }); up.done = up.job.urls.map(() => 0); }
+  up = { title: meta.title, brand: meta.brand, final: meta.final, file, sent: 0, s0: 0, t0: Date.now() }; drawn = ''; draw();
+  try { const pic = meta.final && await poster(file); up.job = await api(meta.final ? 'final' : 'add', { ...meta, name: /\.(mp4|mov|m4v)$/i.test(file.name) ? file.name : 'clip.' + (file.type.includes('quicktime') ? 'mov' : 'mp4'), size: file.size }); up.done = up.job.urls.map(() => 0); if (pic) await send(up.job.thumb, pic, () => {}, 'image/jpeg').catch(() => {}); }
   catch (e) { up = null; drawn = ''; draw(); throw e; }
   return resume();
 }
@@ -85,21 +85,53 @@ async function resume() {
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
       while (todo.length && !u.stopped) {
         const i = todo.shift(), b = file.slice(i * job.part, (i + 1) * job.part);
-        for (let n = 0; ; n++) try { await awake(); await send(job.urls[i], b, x => { live[i] = Math.min(x, b.size); bar(); }); live[i] = done[i] = b.size; bar(); break; }
+        for (let n = 0; ; n++) try { await awake(); await send(job.urls[i], b, x => { live[i] = Math.min(x, b.size); bar(); }, u.final ? 'video/mp4' : undefined); live[i] = done[i] = b.size; bar(); break; }
         catch { live[i] = 0; bar(); if (u.stopped) return; if (n >= 8) { u.stopped = true; throw new Error('The connection keeps dropping. Tap Continue when it is better.'); } await new Promise(z => setTimeout(z, Math.min(1500 * 2 ** n, 15000))); }
       }
     }));
-    await api('uploaded', { id: job.id }); up = null; toast('Uploaded. Your Mac takes it from here.'); await load(true); go('reels');
+    await api('uploaded', { id: job.id }); up = null; toast(u.final ? 'Added. Approve it when you are ready.' : 'Uploaded. Your Mac takes it from here.'); world = u.brand || world; await load(true); go('reels', u.final ? job.id : null);
   } catch (e) { u.stopped = true; drawn = ''; draw(); throw e; }
   finally { lock?.release?.(); }
 }
 addEventListener('beforeunload', e => { if (up) e.preventDefault(); });
+const poster = f => new Promise(ok => {   // a still for the finished reel's tile
+  const v = el('video', { muted: true, playsinline: true }), t = setTimeout(() => ok(null), 8000), end = b => { clearTimeout(t); URL.revokeObjectURL(v.src); ok(b); };
+  v.muted = true; v.onloadedmetadata = () => { v.currentTime = Math.min(3.2, v.duration / 2); }; v.onerror = () => end(null);
+  v.onseeked = () => { const c = el('canvas'); c.width = 540; c.height = Math.round(540 * v.videoHeight / v.videoWidth) || 960; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(end, 'image/jpeg', .8); }; v.src = URL.createObjectURL(f);
+});
+const pick = on => { const f = el('input', { type: 'file', accept: 'video/*', hidden: true }); f.onchange = () => { const x = f.files[0]; f.remove(); if (x) on(x); }; document.body.append(f); f.click(); };
 const picker = (text, get, c = 'go') => {   // opens the phone's own camera and gallery menu
   const f = el('input', { type: 'file', accept: 'video/*', hidden: true }), b = ib('up', text, () => f.click(), c);
   f.onchange = () => { const x = f.files[0]; f.value = ''; if (x) upload(x, get()).catch(e => toast(e.message)); }; return [f, b];
 };
-const progress = () => up && el('section', { class: 'card' }, el('strong', {}, up.title || 'New reel'), el('progress', { id: 'bar', max: 1, value: up.sent / up.file.size, 'aria-label': 'Upload' }), el('p', { class: 'dim', id: 'pct' }, say()),
+const progress = () => up && el('section', { class: 'card glass' }, el('strong', {}, up.title || 'New reel'), el('progress', { id: 'bar', max: 1, value: up.sent / up.file.size, 'aria-label': 'Upload' }), el('p', { class: 'dim', id: 'pct' }, say()),
   up.stopped && up.job && el('div', { class: 'row' }, btn('Continue upload', resume, 'go'), btn('Cancel', async () => { await api('remove', { id: up.job.id }); up = null; await load(true); })));
+
+// ---------- two worlds (and one on the way) ----------
+const WORLD = {
+  pro: { name: 'PROMPTOPIA', does: 'AI tricks, every day', unit: 'Trick', step: 1, sign: 'PROMPTOPIA: midnight, cyan and violet' },
+  dxb: { name: 'DXB LAB', does: 'Dubai, automated. Every Sunday', unit: 'Ep', step: 7, sign: 'DXB LAB: dusk, gold and coral' },
+  roam: { name: 'ROAM', does: 'Travel reels' }
+};
+const of = x => x.brand || 'pro', num = s => s.n > 1000 ? s.n - 1000 : s.n, tag = s => `${WORLD[of(s)].unit} ${pad(num(s))}`;
+function enter(w, e) {
+  if (w === world) return; const r = e?.currentTarget?.getBoundingClientRect?.();
+  const f = () => { world = w; if (w !== 'roam') store.set('world', w); view = w === 'roam' ? 'roam' : view === 'roam' || view === 'settings' ? 'today' : view; open = null; drawn = ''; draw(); scrollTo(0, 0); };
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion:reduce)').matches) return f();
+  const s = document.documentElement.style; s.setProperty('--x', (r ? r.left + r.width / 2 : innerWidth / 2) + 'px'); s.setProperty('--y', (r ? r.top + r.height / 2 : 80) + 'px'); document.startViewTransition(f);
+}
+const waiting = w => S.videos.filter(v => of(v) === w && NEED.includes(v.status)).length;
+const worlds = () => el('div', { class: 'worlds', role: 'group', 'aria-label': 'Series' }, Object.entries(WORLD).map(([k, w]) => el('button', { type: 'button', class: 'w-' + k, 'aria-pressed': String(k === world), onclick: e => enter(k, e) }, el('i', { class: 'orb' }, k === 'roam' && icon('lock')), el('span', {}, w.name), k !== world && k !== 'roam' && waiting(k) ? el('b', { class: 'dot', 'aria-label': waiting(k) + ' waiting' }, String(waiting(k))) : null)));
+
+// ---------- sheets ----------
+let shut = null;
+function sheet(title, ...kids) {
+  shut?.(); const was = document.activeElement;
+  const body = el('div', { class: 'sheet glass', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('div', { class: 'grab' }), el('header', {}, el('h2', {}, title), el('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: () => shut?.() }, icon('x'))), kids), w = el('div', { class: 'veil', onclick: e => { if (e.target === w) shut?.(); } }, body);
+  const esc = e => { if (e.key === 'Escape') shut?.(); }; addEventListener('keydown', esc); document.body.append(w); body.querySelector('button').focus({ preventScroll: true });
+  shut = () => { removeEventListener('keydown', esc); w.remove(); shut = null; was?.focus?.({ preventScroll: true }); }; return body;
+}
+const choice = (i, t, d, on) => el('button', { type: 'button', class: 'choice', onclick: on }, el('span', { class: 'ico' }, icon(i)), el('span', {}, el('strong', {}, t), el('span', { class: 'dim' }, d)));
 
 // ---------- pieces ----------
 const LABEL = { uploading: 'Uploading', queued: 'In line', working: 'Editing', review: 'Ready for you', approved: 'Scheduled', posting: 'Posting', manual: 'Time to post', posted: 'Posted', failed: 'Stopped' };
@@ -107,40 +139,143 @@ const BUSY = ['queued', 'working'], NEED = ['review', 'manual', 'failed'];
 const soft = d => { const t = new Date(), k = day(d), hm = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }); const tm = new Date(); tm.setDate(t.getDate() + 1); return (k === day(t) ? 'Today' : k === day(tm) ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hm; };
 const sub = v => v.status === 'approved' ? soft(new Date(v.post_at)) : v.status === 'posted' ? soft(new Date(v.posted_at)) : BUSY.includes(v.status) ? (S.mac || v.status === 'working' ? v.step : 'Waiting for your Mac to be on') : v.status === 'uploading' ? 'Not finished' : v.error || '';
 const pill = v => el('span', { class: 'pill ' + (NEED.includes(v.status) ? v.status === 'failed' ? 'bad' : 'hot' : v.status === 'posted' ? 'vi' : '') }, LABEL[v.status]);
-const STEPS = ['Uploaded', 'Editing', 'Your OK', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
+const STEPS = ['Filmed', 'Editing', 'Your OK', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
 const steps = v => el('ol', { class: 'steps' }, STEPS.map((s, i) => { const n = v.status === 'failed' && v.post_at ? 4 : AT[v.status]; return el('li', { class: i < n ? 'ok' : i === n ? 'now' : '', 'aria-current': i === n && 'step' }, s); }));
 const rich = t => t.split(/\n\s*\n/).map(p => el('p', {}, p.split('**').map((x, i) => i % 2 ? el('b', {}, x) : x)));
-const head = (title, small, right) => el('header', {}, el('div', {}, small && el('p', { class: 'dim' }, small), el('h1', {}, title)), right);
-const gear = () => el('button', { type: 'button', class: 'round', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'));
+const head = (title, small, right) => el('header', {}, el('div', {}, el('h1', {}, title), small && el('p', { class: 'dim' }, small)), right);
+const gear = () => el('button', { type: 'button', class: 'round glass', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'));
+const masthead = () => [el('div', { class: 'top' }, el('strong', { class: 'logo' }, 'SHAI'), gear()), worlds()];
 const back = (to, label) => el('button', { type: 'button', class: 'back', onclick: () => go(to) }, icon('back'), el('span', {}, label));
 const tabs = (names, on, pick) => el('div', { class: 'tabs', role: 'group' }, names.map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String(k === on), onclick: () => pick(k) }, t)));
 const sure = (b, ask, normal) => { if (b.dataset.sure) return true; b.dataset.sure = 1; const s = b.querySelector('span') || b; s.textContent = ask; setTimeout(() => { delete b.dataset.sure; s.textContent = normal; }, 4000); return false; };
+const big = v => el('button', { type: 'button', class: 'big', onclick: () => go('reels', v.id) }, v.img ? el('img', { src: v.img, alt: '' }) : el('span', { class: 'ph' }), el('span', { class: 'over' }, pill(v), el('strong', {}, v.title), el('span', {}, { review: 'Watch, then approve or change', manual: 'Save the reel and post it', failed: v.error || 'Tap to see why' }[v.status])));
+const tile = v => el('button', { type: 'button', class: 'tile', onclick: () => go('reels', v.id) }, v.img ? el('img', { src: v.img, alt: '', loading: 'lazy' }) : el('span', { class: 'ph' }, icon('reels')), pill(v), el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)));
+const meta = (s, notes = '') => s ? { title: `${tag(s)} ${s.title}`, notes, script: s.n, caption: s.caption, brand: of(s) } : { title: '', notes, brand: world === 'dxb' ? 'dxb' : 'pro' };
+const start = (f, m) => { shut?.(); upload(f, m).catch(e => toast(e.message)); };
 
+// ---------- week ----------
+function week() {
+  const t = new Date(), days = Array.from({ length: 7 }, (_, i) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + i));
+  const jump = (w, v, id) => { shut?.(); world = w; store.set('world', w); go(v, id); };
+  return el('div', { class: 'week glass' }, days.map(d => {
+    const k = day(d), sc = S.scripts.filter(s => s.date === k), vs = S.videos.filter(v => v.status === 'approved' && day(new Date(v.post_at)) === k || v.status === 'posted' && v.posted_at && day(new Date(v.posted_at)) === k);
+    const mark = w => vs.some(v => of(v) === w) ? 'full' : sc.some(s => of(s) === w && s.done) ? 'half' : sc.some(s => of(s) === w) ? 'ring' : '';
+    const what = { full: 'posts', half: 'filmed', ring: 'to film' }, full = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    return el('button', { type: 'button', class: k === day(t) ? 'now' : '', 'aria-label': full + ['pro', 'dxb'].filter(mark).map(w => `, ${WORLD[w].name} ${what[mark(w)]}`).join(''), onclick: () => sheet(full, vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${LABEL[v.status]}, ${sub(v)}`, () => jump(of(v), 'reels', v.id))), sc.map(s => choice('scripts', s.title, `${WORLD[of(s)].name}, ${tag(s)}. ${s.done ? 'Filmed' : 'To film'}`, () => jump(of(s), 'scripts', s.n))), !vs.length && !sc.length && el('p', { class: 'dim' }, 'Nothing planned for this day.')) },
+      el('span', {}, d.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)), el('strong', {}, String(d.getDate())), el('span', { class: 'marks' }, ['pro', 'dxb'].map(w => mark(w) && el('i', { class: `${mark(w)} m-${w}` }))));
+  }));
+}
+
+// ---------- script ----------
+const WRITER = s => `Write one 30-second Instagram Reel script for me. I am Shrey, an AI engineer. Series: ${WORLD[of(s)].name} (${WORLD[of(s)].does}). Topic: ${s.title}.
+
+My facts, the only ones you may use:
+${s.facts || '(ask me)'}
+
+Light Hinglish in Roman letters, prompts in English. 64 to 85 words, 5 to 7 short paragraphs. The first line must stop the scroll. Psychologically gripping, never fake. No invented numbers, clients or results. One line asking people to tag, save or comment. End with: "I'm Shrey, tumhara AI engineer dost. ${of(s) === 'dxb' ? 'Ye hai DXB Lab. Follow karo, agla episode Sunday.' : 'Follow Promptopia. Roz ek nayi AI trick.'}" Then write the Instagram caption with at most 5 hashtags.`;
+function points(s) {   // his facts in, a script out
+  const t = el('textarea', { id: 'facts', rows: 6, maxlength: 4000, value: s?.facts || '', placeholder: 'Type it, or tap the mic on your keyboard and just talk' });
+  const go1 = ib('pen', 'Write my script', async () => { if (t.value.trim().length < 12) { t.focus(); throw new Error('Add a little more first'); } s ? await api('write', { n: s.n, facts: t.value }) : await api('idea', { brand: world, facts: t.value }); toast(S.mac ? 'Claude is writing it. You will be notified.' : 'Saved. Claude writes it when your Mac is on.'); shut?.(); await load(true); if (!s) go('scripts'); }, 'go wide');
+  return [t, go1, ib('chat', 'Use the Claude app instead', async () => { if (!t.value.trim()) { t.focus(); throw new Error('Add your points first'); } await copy(WRITER({ ...(s || { title: 'my idea', brand: world }), facts: t.value }), 'Prompt'); sheet('Write it in the Claude app', el('p', {}, 'The prompt is copied. Paste it in Claude, copy the script it writes, then come back here.'), el('a', { class: 'b go wide', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude'), s && ib('edit', 'Paste my script', () => editScript(s), 'wide')); }, 'quiet')];
+}
+function editScript(s) {
+  const a = el('input', { value: s.title, maxlength: 80 }), t = el('textarea', { rows: 12, maxlength: 4000, value: s.text });
+  sheet('Edit script', el('label', {}, 'Title', a), el('label', {}, 'What you say', t), el('p', { class: 'dim' }, 'Leave an empty line between parts. Put **two stars** around the words to highlight.'), ib('check', 'Save script', async () => { await api('script', { n: s.n, title: a.value, text: t.value }); toast('Script saved'); shut?.(); await load(true); }, 'go wide'));
+}
 let tab = 'script';
-function script(s) {
-  const c = el('section', { class: 'card script' }), text = el('textarea', { id: 'cap', rows: 14, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' });
-  const save = async () => { const v = text.value.trim(); if (v === s.caption) return; await api('caption', { n: s.n, caption: v }); s.caption = v; toast('Caption saved'); }; text.onchange = () => save().catch(e => toast(e.message));
-  const body = el('div', { class: 'txt' });
+function script(s, hero) {
+  const w = of(s), c = el('section', { class: 'card glass script' }), label = el('p', { class: 'dim' }, `${tag(s)}, ${s.date === day(new Date()) ? 'today' : date(s.date)}`, s.done && el('span', { class: 'pill vi' }, 'Filmed'));
+  if (!s.text) {
+    c.append(label, el('h2', {}, s.title));
+    if (s.want === 'queued' || s.want === 'writing') c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, s.want === 'writing' ? 'Claude is writing your script.' : S.mac ? 'Claude starts in a moment.' : 'Claude writes it when your Mac is on.')), ib('edit', 'I will write it myself', () => editScript(s), 'quiet'));
+    else c.append(...[s.want === 'failed' && el('p', { class: 'warn' }, 'The script was not written. Try again.'), s.ask && el('p', { class: 'ask' }, s.ask)].filter(Boolean), el('p', { class: 'dim' }, 'Answer in your own words. Claude turns it into a script and uses only what you say.'), ...points(s));
+    return c;
+  }
+  const text = el('textarea', { id: 'cap', rows: 13, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), save = async () => { const v = text.value.trim(); if (v === s.caption) return; await api('caption', { n: s.n, caption: v }); s.caption = v; toast('Caption saved'); }; text.onchange = () => save().catch(e => toast(e.message));
+  const body = el('div', { class: 'txt' }); let bar = el('div');
   const paint = () => {
     bar.replaceWith(bar = tabs([['script', 'Script'], ['caption', 'Caption']], tab, k => { tab = k; paint(); }));
     if (tab === 'script') body.replaceChildren(...rich(s.text), s.note ? el('p', { class: 'dim' }, 'On screen: ' + s.note) : '');
     else body.replaceChildren(text, el('p', { class: 'dim' }, 'This goes on Instagram with the reel. Tap to edit. You can still change it before it posts.'));
   };
-  let bar = el('div'); c.append(el('p', { class: 'dim' }, `${s.date === day(new Date()) ? 'Today' : date(s.date)} · Trick ${pad(s.n)}`, s.done && el('span', { class: 'pill vi', style: 'margin-left:10px' }, 'Filmed')), el('h2', {}, s.title), bar, body); paint();
-  const row = el('div', { class: 'row' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')));
-  if (!up) row.append(...picker('Upload video', () => ({ title: `Trick ${pad(s.n)} ${s.title}`, notes: notes.value, script: s.n, caption: text.value.trim() })));
-  c.append(el('div', { class: 'dock' }, row), el('details', {}, el('summary', {}, 'Add a note for the edit'), notes), ib('check', s.done ? 'Not filmed yet' : 'Mark as filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'), 'quiet'));
+  c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => film(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask && !s.done ? el('p', { class: 'ask' }, 'Check first: ' + s.ask) : '', bar, body); paint();
+  c.append(el('div', { class: 'row three' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')), ib('edit', 'Edit', () => tab === 'script' ? editScript(s) : text.focus()), ib(s.done ? 'back' : 'check', s.done ? 'Not filmed' : 'Filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Back in your list' : 'Marked as filmed'))));
   return c;
 }
-const big = v => el('button', { type: 'button', class: 'big', onclick: () => go('reels', v.id) }, v.img ? el('img', { src: v.img, alt: '' }) : el('span', { class: 'ph' }), el('span', { class: 'over' }, pill(v), el('strong', {}, v.title), el('span', {}, { review: 'Watch, then approve or change', manual: 'Save the reel and post it', failed: v.error || 'Tap to see why' }[v.status])));
-const tile = v => el('button', { type: 'button', class: 'tile', onclick: () => go('reels', v.id) }, v.img ? el('img', { src: v.img, alt: '', loading: 'lazy' }) : el('span', { class: 'ph' }, icon('reels')), pill(v), el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)));
 
-function slot(n = 0) {   // next free days at your usual time
-  const [h, m] = S.time.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
-  for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
+// ---------- add a video, with or without the Mac ----------
+function add(s, file) {
+  const notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' }), m = () => meta(s, notes.value), use = f => file ? f(file) : pick(f);
+  sheet(file ? 'Who edits this take?' : 'Add your video', s && el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
+    choice('mac', 'Edit on my Mac', S.mac ? 'Mac is on. Upload and you are done' : 'Mac is off. It starts when the Mac is back', () => use(f => start(f, m()))),
+    choice('chat', 'Edit in the Claude app', 'No Mac needed. Sends your video and the prompt', () => use(f => handoff(s, f, notes.value))),
+    !file && choice('check', 'It is already edited', 'Goes straight to approval', () => pick(f => start(f, { ...m(), final: true }))),
+    el('label', {}, 'Note for the edit, if you have one', notes));
+}
+const PROMPT = (s, notes) => { const w = s ? of(s) : world === 'dxb' ? 'dxb' : 'pro'; return `Edit the attached video into a finished Instagram Reel with my "shai-reel-editor" skill.
+
+Brand: ${w}  (${WORLD[w].sign})
+Title: ${s ? `${tag(s)} ${s.title}` : 'choose a short, catchy one'}
+${s ? `Chip on screen: ${tag(s)}\n` : ''}Notes: ${notes || 'none'}
+
+Script I read (use it to correct the captions; keep Hinglish in Roman letters):
+${s ? plain(s.text) : '(no script, go by what I say)'}
+
+${s?.caption ? `Instagram caption, already approved:\n${s.caption}` : 'Also write the Instagram caption, at most 5 hashtags.'}
+
+About 30 seconds, high energy, many different transitions and effects, my face and voice natural. Do not ask me questions. Check your own render, then send me the MP4 under 50 MB so I can add it in SHAI.`; };
+function handoff(s, file, notes = '') {
+  const p = PROMPT(s, notes), f = new File([file], /\.(mp4|mov|m4v)$/i.test(file.name || '') ? file.name : 'clip.mp4', { type: file.type || 'video/mp4' }), can = navigator.canShare?.({ files: [f] });
+  const clip = () => navigator.clipboard?.writeText(p).catch(() => {});
+  sheet('Edit in the Claude app', el('ol', { class: 'how' },
+    el('li', {}, el('strong', {}, 'Send the video'), el('span', {}, can ? 'Pick Claude in the list. Your prompt is copied at the same time.' : 'Open Claude and attach the video with +.'),
+      can ? ib('send', 'Send to Claude', async () => { clip(); try { await navigator.share({ files: [f], text: p }); toast('Prompt copied. Paste it in Claude.'); } catch (e) { if (e.name !== 'AbortError') throw new Error('This phone could not share the video. Attach it in Claude yourself.'); } }, 'go wide') : el('a', { class: 'b go wide', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener', onclick: clip }, 'Open Claude')),
+    el('li', {}, el('strong', {}, 'Paste the prompt'), el('span', {}, 'If the message box is empty, hold it and tap Paste. Then send.'), ib('copy', 'Copy prompt again', () => copy(p, 'Prompt'), 'wide')),
+    el('li', {}, el('strong', {}, 'Bring the reel back'), el('span', {}, 'Save the finished reel from Claude, then add it here to approve and schedule.'), ib('up', 'Add finished reel', () => pick(x => start(x, { ...meta(s, notes), final: true })), 'wide'))),
+    el('details', {}, el('summary', {}, 'See the prompt'), el('p', { class: 'dim pre' }, p)));
+}
+function plus() {
+  const s = current();
+  sheet('Create', s?.text && choice('cam', 'Film with the prompter', `${tag(s)} ${s.title}`, () => film(s)), choice('up', 'Add a video', 'Claude names it and writes the caption', () => add(null)), choice('bulb', 'Save an idea', 'Claude turns it into a script', () => sheet('New idea', el('p', {}, world === 'dxb' ? 'What happened in your Dubai work? What should people learn?' : 'What did you notice, learn or try with AI?'), ...points(null))));
+}
+
+// ---------- film: camera and prompter in one ----------
+function film(s) {
+  shut?.(); const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'].find(t => window.MediaRecorder?.isTypeSupported?.(t));
+  if (!navigator.mediaDevices?.getUserMedia || !type) return sheet('Filming is not available here', el('p', {}, 'This browser cannot record MP4 video. Film with your camera app, then add the video.'), ib('up', 'Add a video', () => add(s), 'go wide'));
+  const words = plain(s.text).split(/\s+/).length; let wpm = Number(store.get('wpm')) || 150, size = Number(store.get('psize')) || 30, stream, rec, parts = [], y = 0, last = 0, run = false, raf, lock, t0, dead = false;
+  const cam = el('video', { playsinline: true, autoplay: true, class: 'cam' }); cam.muted = true;
+  const copyBox = el('div', { class: 'lines', style: `font-size:${size}px` }, rich(s.text)), pane = el('div', { class: 'pane' }, copyBox), clock = el('span', { class: 'pill' }, 'Ready'), count = el('div', { class: 'count' });
+  const place = () => { copyBox.style.transform = `translateY(${-y}px)`; };
+  const roll = t => { if (run) { y += (t - last) / 1000 * copyBox.scrollHeight / (words / wpm * 60); place(); } last = t; if (rec?.state === 'recording') { const n = Math.floor((Date.now() - t0) / 1000); clock.textContent = `${Math.floor(n / 60)}:${pad(n % 60)}`; } raf = requestAnimationFrame(roll); };
+  const close = () => { dead = true; run = false; cancelAnimationFrame(raf); if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } stream?.getTracks().forEach(t => t.stop()); lock?.release?.(); box.remove(); document.body.classList.remove('filming'); };
+  const rb = el('button', { type: 'button', class: 'rec', 'aria-label': 'Start recording', onclick: async () => {
+    if (rec?.state === 'recording') { run = false; return rec.stop(); } if (!stream || count.textContent) return;
+    y = 0; place(); tools.hidden = true; for (const n of [3, 2, 1]) { count.textContent = n; await new Promise(z => setTimeout(z, 800)); if (dead) return; } count.textContent = '';
+    parts = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6, audioBitsPerSecond: 16e4 }); rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    rec.onstop = () => { const f = new File(parts, `${tag(s)} take.mp4`, { type: 'video/mp4' }); close(); review(s, f); }; rec.start(1000); t0 = Date.now(); run = true; rb.classList.add('on'); rb.setAttribute('aria-label', 'Stop recording');
+  } });
+  const slide = (label, min, max, val, on) => { const r = el('input', { type: 'range', min, max, value: val }); r.oninput = () => on(Number(r.value)); return el('label', {}, label, r); };
+  const tools = el('div', { class: 'tools' }, slide('Speed', 100, 220, wpm, v => { wpm = v; store.set('wpm', v); }), slide('Text size', 22, 46, size, v => { size = v; store.set('psize', v); copyBox.style.fontSize = v + 'px'; }));
+  const box = el('div', { class: 'film', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Film' }, cam, pane, count, el('div', { class: 'bar' }, el('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x')), clock), el('div', { class: 'ctl' }, tools, rb, el('p', { class: 'dim' }, 'Tap the words to pause or go on')));
+  pane.onclick = () => { if (rec?.state === 'recording') run = !run; };
+  document.body.append(box); document.body.classList.add('filming'); raf = requestAnimationFrame(roll);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+    .then(async x => { if (dead) return x.getTracks().forEach(t => t.stop()); stream = x; cam.srcObject = x; lock = await navigator.wakeLock?.request('screen').catch(() => null); }).catch(() => { close(); sheet('Camera is blocked', el('p', {}, 'Allow the camera and microphone for this app in your phone settings, or film with your camera app and add the video.'), ib('up', 'Add a video', () => add(s), 'go wide')); });
+}
+function review(s, f) {
+  const u = URL.createObjectURL(f), can = navigator.canShare?.({ files: [f] });
+  sheet('Keep this take?', el('video', { src: u, controls: true, playsinline: true }), ib('check', 'Use this take', () => add(s, f), 'go wide'), el('div', { class: 'row' }, ib('cam', 'Film again', b => { if (sure(b, 'Tap again', 'Film again')) film(s); }), can && ib('save', 'Save to phone', () => navigator.share({ files: [f] }).catch(() => {}))));
+}
+
+// ---------- one reel ----------
+function slot(n = 0) {   // next free days at this series' usual time
+  const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
+  if (w === 'dxb') while (d.getDay()) d.setDate(d.getDate() + 1);   // DXB LAB goes out on Sundays
+  for (let k = 0; ; d.setDate(d.getDate() + WORLD[w].step)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
 function detail(v) {
-  const auto = S.insta && !S.insta.error, out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)];
+  const auto = S.insta && !S.insta.error, out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)], s = S.scripts.find(x => x.n === v.script_n);
   if (v.error) out.push(el('p', { class: 'warn' }, v.error));
   if (v.url && !BUSY.includes(v.status)) out.push(el('video', { src: v.url, poster: v.img, controls: true, playsinline: true, preload: 'metadata' }));
   if (['review', 'approved'].includes(v.status)) {
@@ -149,17 +284,18 @@ function detail(v) {
     const paint = () => { chips.replaceChildren(...[slot(0), slot(1)].map(d => el('button', { type: 'button', 'aria-pressed': String(local(d) === at.value), onclick: () => { at.value = local(d); paint(); } }, soft(d)))); name(); };
     const save = async t => { await api('approve', { id: v.id, at: t.toISOString(), caption: cap.value, reel: reel.checked, story: story.checked }); toast('Scheduled for ' + soft(t)); await load(true); go('reels'); };
     const go1 = ib('check', '', () => { const t = new Date(at.value); if (isNaN(t)) throw new Error('Choose a time'); if (t < Date.now() - 6e4) throw new Error('That time has passed. Choose a later one.'); return save(t); }, 'go wide'); at.onchange = paint; paint();
-    out.push(el('section', { class: 'card' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')),
-      el('section', { class: 'card' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !auto && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected yet, so you will get a reminder and post it yourself.')));
+    out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')),
+      el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !auto && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected yet, so you will get a reminder and post it yourself.')));
     const t = el('textarea', { id: 'chg', rows: 3, placeholder: 'Tell Claude what to change' });
-    out.push(el('section', { class: 'card' }, el('h3', {}, 'Want something different?'), el('div', { class: 'chips' }, ['Shorter hook', 'More effects', 'Calmer effects', 'Different music', 'Fix a caption word:'].map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + '. ' : '') + x + (x.endsWith(':') ? ' ' : ''); t.focus(); } }, x))), t, ib('send', 'Send to Claude', async () => { if (!t.value.trim()) return t.focus(); await api('change', { id: v.id, text: t.value, caption: cap.value }); toast('Sent. You will be notified when it is ready.'); await load(true); go('reels'); }, 'wide')),
+    out.push(v.final ? el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide'))
+      : el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('div', { class: 'chips' }, ['Shorter hook', 'More effects', 'Calmer effects', 'Different music', 'Fix a caption word:'].map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + '. ' : '') + x + (x.endsWith(':') ? ' ' : ''); t.focus(); } }, x))), t, ib('send', 'Send to Claude', async () => { if (!t.value.trim()) return t.focus(); await api('change', { id: v.id, text: t.value, caption: cap.value }); toast('Sent. You will be notified when it is ready.'); await load(true); go('reels'); }, 'wide')),
       el('section', { class: 'plain' }, ib('send', auto ? 'Post now' : 'Post it myself now', async b => { if (auto && !sure(b, 'Tap again to post now', 'Post now')) return; await save(new Date()); }, 'quiet'), v.status === 'approved' && ib('back', 'Cancel schedule', act('unschedule', { id: v.id }, 'Schedule cancelled'), 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, go1));
     return out;
   }
-  const c = el('section', { class: 'card' });
-  if (BUSY.includes(v.status)) c.append(el('p', {}, sub(v)), el('p', { class: 'dim' }, S.mac ? 'You can close the app. A notification comes when it is ready.' : 'Turn on your Mac to start the edit.'));
+  const c = el('section', { class: 'card glass' });
+  if (BUSY.includes(v.status)) c.append(el('p', {}, sub(v)), el('p', { class: 'dim' }, S.mac ? 'You can close the app. A notification comes when it is ready.' : 'Turn on your Mac to start the edit, or edit it in the Claude app now.'), S.mac ? '' : ib('chat', 'Edit in the Claude app', () => pick(f => handoff(s, f, '')), 'wide'));
   if (v.status === 'uploading' && up?.job?.id !== v.id) c.append(el('p', {}, 'This upload did not finish. Delete it and upload the video again.'));
-  if (v.status === 'manual') c.append(el('p', {}, 'Save the reel, copy the caption, then post both in Instagram.'), el('div', { class: 'row' }, v.save && el('a', { class: 'b', href: v.save }, icon('save'), el('span', {}, 'Save video')), ib('copy', 'Copy caption', () => copy(v.caption, 'Caption'))), ib('check', 'I posted it', act('posted', { id: v.id }, 'Nice work'), 'go wide'), btn('Choose another time', act('unschedule', { id: v.id }), 'quiet'));
+  if (v.status === 'manual') c.append(el('p', {}, 'Save the reel, copy the caption, then post both in Instagram.'), el('div', { class: 'row' }, v.save && el('a', { class: 'b', href: v.save }, icon('save'), el('span', {}, 'Save video')), ib('copy', 'Copy caption', () => copy(v.caption, 'Caption'))), ib('check', 'I posted it', act('posted', { id: v.id }, 'Marked as posted'), 'go wide'), btn('Choose another time', act('unschedule', { id: v.id }), 'quiet'));
   if (v.link) c.append(el('a', { class: 'b go wide', href: v.link, target: '_blank', rel: 'noopener' }, 'See it on Instagram'));
   if (v.status === 'failed') c.append(btn('Try again', act('retry', { id: v.id }, 'Trying again'), 'go wide'));
   if (v.caption && ['posted', 'posting'].includes(v.status)) c.append(ib('copy', 'Copy caption', () => copy(v.caption, 'Caption')));
@@ -169,42 +305,55 @@ const more = v => [v.save && !BUSY.includes(v.status) && v.status !== 'manual' &
 
 // ---------- screens ----------
 let list = 'todo';
+const mine = a => a.filter(x => of(x) === world), plan = () => mine(S.scripts).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n);
+function current() {   // PROMPTOPIA: only today's script, filmed or not. DXB LAB: this week's episode, which stays until the next Sunday
+  const t = day(new Date()); if (world !== 'dxb') return plan().find(x => x.date === t);
+  const w = new Date(); w.setDate(w.getDate() - 6); return plan().filter(x => x.date <= t && x.date >= day(w)).pop() || plan().find(x => x.date > t);
+}
 const SCREEN = {
   today() {
-    const need = S.videos.filter(v => NEED.includes(v.status)), busy = S.videos.filter(v => BUSY.includes(v.status) || v.status === 'posting'), n = new Date(), s = S.scripts.find(x => x.date === day(n));   // only today's script, filmed or not; the next one comes on its own day
-    return [head(need.length ? 'Waiting for you' : s?.done ? 'Filmed for today' : 'Ready to film', n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), gear()), setup(), ...need.map(big), progress(),
-      ...busy.map(v => el('button', { type: 'button', class: 'card live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))), need.length || busy.length ? el('h2', { class: 'gap' }, s?.done ? 'Filmed today' : 'Today\'s script') : null, s ? script(s) : el('p', { class: 'empty' }, 'No script is planned for today. Pick one in Scripts, or ask Claude for more.')];
+    const vs = mine(S.videos), need = vs.filter(v => NEED.includes(v.status)), busy = vs.filter(v => BUSY.includes(v.status) || v.status === 'posting'), s = current(), early = s && s.date > day(new Date());
+    return [...masthead(), setup(), week(), ...need.map(big), progress(), ...busy.map(v => el('button', { type: 'button', class: 'card glass live', onclick: () => go('reels', v.id) }, el('strong', {}, v.title), el('span', { class: 'dim' }, sub(v)), steps(v))),
+      el('h1', { class: 'gap' }, !s ? 'Nothing to film' : s.done ? 'Filmed for now' : early ? 'Coming up' : s.text ? world === 'dxb' ? 'This week\'s episode' : 'Ready to film' : 'Tell your story'), s ? script(s, true) : el('p', { class: 'empty' }, 'No script is planned for today. Tap + to save an idea, and Claude writes the script.')];
   },
   scripts() {
-    const s = open != null && S.scripts.find(x => x.n === open), n = S.scripts.filter(x => x.done).length; if (s) return [back('scripts', 'Scripts'), progress(), script(s)];
-    const show = S.scripts.filter(x => x.done === (list === 'done'));
-    return [head('Scripts', `${n} of ${S.scripts.length} filmed`, gear()), el('div', { class: 'meter' }, el('i', { style: `width:${n / Math.max(1, S.scripts.length) * 100}%` })), tabs([['todo', 'To film'], ['done', 'Filmed']], list, k => { list = k; drawn = ''; draw(); }), el('div', { class: 'list' }, show.length ? show.map(x => el('button', { type: 'button', class: 'line', onclick: () => go('scripts', x.n) }, el('span', { class: 'num' }, pad(x.n)), el('span', {}, el('strong', {}, x.title), el('span', { class: 'dim' }, x.date === day(new Date()) ? 'Today' : date(x.date))))) : el('p', { class: 'empty' }, list === 'done' ? 'Scripts you film appear here.' : 'Everything is filmed.'))];
+    const all = plan(), s = open != null && S.scripts.find(x => x.n === open), n = all.filter(x => x.done).length, drop = s && !s.done && ib('bin', 'Remove from plan', async b => { if (!sure(b, 'Tap again to remove', 'Remove from plan')) return; await api('drop', { n: s.n }); toast('Removed from the plan'); await load(true); go('scripts'); }, 'quiet danger');
+    if (s) return [back('scripts', 'Plan'), progress(), script(s), drop && el('section', { class: 'plain' }, drop)];
+    const show = all.filter(x => x.done === (list === 'done'));
+    return [...masthead(), head('Plan', `${n} of ${all.length} filmed`), el('div', { class: 'meter' }, el('i', { style: `width:${n / Math.max(1, all.length) * 100}%` })), tabs([['todo', 'To film'], ['done', 'Filmed']], list, k => { list = k; drawn = ''; draw(); }),
+      el('div', { class: 'list glass' }, show.length ? show.map(x => el('button', { type: 'button', class: 'line', onclick: () => go('scripts', x.n) }, el('span', { class: 'num' }, pad(num(x))), el('span', {}, el('strong', {}, x.title), el('span', { class: 'dim' }, (x.date === day(new Date()) ? 'Today' : date(x.date)) + (x.want === 'failed' ? ', not written' : x.want ? ', Claude is writing' : x.text ? '' : ', needs your points'))))) : el('p', { class: 'empty' }, list === 'done' ? 'Scripts you film appear here.' : 'Everything is filmed.'))];
   },
   reels() {
-    const v = open && S.videos.find(x => x.id === open); if (v) return detail(v);
-    return [head('Reels', null, gear()), progress(), up ? null : el('div', { class: 'free' }, picker('Upload any video', () => ({ title: '', notes: '', lang: 'en' }), 'wide'), el('p', { class: 'dim' }, 'No script needed. Claude names it and writes the caption.')), S.videos.length ? el('div', { class: 'grid' }, S.videos.map(tile)) : el('p', { class: 'empty' }, 'Your reels appear here after you upload a video.')];
+    const v = open && S.videos.find(x => x.id === open); if (v) return detail(v); const l = mine(S.videos);
+    return [...masthead(), head('Reels', l.length ? `${l.filter(x => x.status === 'posted').length} posted, ${l.filter(x => x.status === 'approved').length} scheduled` : null), progress(), l.length ? el('div', { class: 'grid' }, l.map(tile)) : el('div', { class: 'card glass' }, el('p', {}, 'Your reels appear here after you film or add a video.'), ib('plus', 'Create', plus, 'go wide'))];
   },
+  roam() { return [...masthead(), el('section', { class: 'soon' }, el('h1', {}, 'ROAM'), el('p', {}, 'Travel reels, with their own look, map-style titles and music.'), el('span', { class: 'pill' }, 'Coming soon'))]; },
   settings() {
-    const time = el('input', { type: 'time', value: S.time, 'aria-label': 'Usual posting time' }); time.onchange = () => api('settime', { time: time.value }).then(() => { S.time = time.value; toast('Saved'); }).catch(e => toast(e.message));
-    const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b));
-    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card' }, line('Your Mac', S.mac ? 'Connected' : 'Offline', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), line('Notifications', !canNotify() && 'Notification' in window && Notification.permission === 'granted' ? 'On' : 'Off', !canNotify() && 'Notification' in window && Notification.permission === 'granted'), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
-      el('section', { class: 'card' }, el('label', {}, 'Usual posting time', time)), el('section', { class: 'plain' }, btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
+    const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
+    const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
+    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
+      el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA, every day'), time('dxb', 'DXB LAB, on Sundays')),
+      el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
 };
 function draw() {
-  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open), sig = JSON.stringify([day(new Date()), view, open, list, up?.title, up?.stopped, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => x.done), S.mac, S.insta, S.time], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open); if (v) world = of(v); document.body.dataset.world = world;
+  const sig = JSON.stringify([day(new Date()), world, view, open, list, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text.length]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
-  const n = S.videos.filter(x => NEED.includes(x.status)).length; $('nav').hidden = false; document.body.classList.toggle('deep', !!v && ['review', 'approved'].includes(v.status));
-  $('nav').replaceChildren(...[['today', 'Today'], ['scripts', 'Scripts'], ['reels', 'Reels']].map(([k, t]) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(k), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null)));
+  const n = waiting(world), tabOf = (k, t, i) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(i), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null);
+  $('nav').hidden = world === 'roam'; document.body.classList.toggle('deep', !!v && ['review', 'approved'].includes(v.status));
+  $('nav').replaceChildren(el('div', { class: 'glass' }, tabOf('today', 'Today', 'today'), tabOf('scripts', 'Plan', 'plan'), tabOf('reels', 'Reels', 'reels')), el('button', { type: 'button', class: 'plus', 'aria-label': 'Create', onclick: plus }, icon('plus')));
   app.replaceChildren(...SCREEN[view]().flat(3).filter(x => x != null && x !== false));
 }
 async function load(now) { S = await api('state'); if (now) { drawn = ''; document.activeElement?.blur?.(); } draw(); }
+const reach = id => { const m = /^s(\d+)$/.exec(id); if (!m) return go('reels', id); const s = S?.scripts.find(x => x.n === Number(m[1])); if (s) world = of(s); go('scripts', Number(m[1])); };   // from a notification
 
 // ---------- start ----------
+document.body.dataset.world = world; let first = null;
 if (location.hash.startsWith('#k=')) { key = decodeURIComponent(location.hash.slice(3)); store.set('key', key); history.replaceState(null, '', location.pathname); }
-else if (/^#v=[\w-]+$/.test(location.hash)) { view = 'reels'; open = location.hash.slice(3); history.replaceState(null, '', location.pathname); }
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data?.id) { load(true).catch(() => {}); go('reels', e.data.id); } }); }
-if (key) load(true).catch(e => { if (key) app.replaceChildren(el('div', { class: 'card' }, el('p', {}, e.message), btn('Try again', () => load(true), 'go'))); }); else login();
+else if (/^#v=[\w-]+$/.test(location.hash)) { first = location.hash.slice(3); history.replaceState(null, '', location.pathname); }
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data?.id) load(true).then(() => reach(e.data.id)).catch(() => {}); }); }
+if (key) load(true).then(() => first && reach(first)).catch(e => { if (key) app.replaceChildren(el('div', { class: 'card glass' }, el('p', {}, e.message), btn('Try again', () => load(true), 'go'))); }); else login();
 setInterval(() => { if (key && S && !document.hidden) load().catch(() => {}); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && key && S) load().catch(() => {}); });
