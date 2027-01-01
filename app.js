@@ -207,7 +207,7 @@ function script(s, hero) {
     if (tab === 'script') body.replaceChildren(...rich(s.text), s.note ? el('p', { class: 'dim' }, 'On screen: ' + s.note) : '');
     else body.replaceChildren(text, el('p', { class: 'dim' }, 'This goes on Instagram with the reel. Tap to edit. You can still change it before it posts.'));
   };
-  c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => film(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask || s.src?.length ? el('div', { class: 'ask' }, s.ask && el('p', {}, s.ask), (s.src || []).map(x => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title || new URL(x.url).hostname))) : '', bar, body); paint();
+  c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => shoot(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask || s.src?.length ? el('div', { class: 'ask' }, s.ask && el('p', {}, s.ask), (s.src || []).map(x => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title || new URL(x.url).hostname))) : '', bar, body); paint();
   c.append(el('div', { class: 'row three' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')), ib('edit', 'Edit', () => tab === 'script' ? editScript(s) : text.focus()), ib(s.done ? 'back' : 'check', s.done ? 'Not filmed' : 'Filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Not filmed' : 'Marked as filmed'))));
   if (!s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? 'New Muse summary' : 'Another topic', () => again(s), 'quiet'));
   return c;
@@ -246,10 +246,19 @@ function handoff(s, file, notes = '') {
 }
 function plus() {
   const s = current();
-  sheet('Create', s?.text && choice('cam', 'Film with the prompter', `${tag(s)} ${s.title}`, () => film(s)), choice('up', 'Add a video', 'Claude names it and writes the caption', () => add(null)), !s?.done && choice('bulb', world === 'dxb' ? 'Paste a Muse summary' : 'Use my own topic', 'Claude turns it into today\'s script', () => sheet(world === 'dxb' ? 'Muse summary' : 'Your topic', ...feed(world))));
+  sheet('Create', s?.text && choice('cam', 'Film today\'s script', `${tag(s)} ${s.title}`, () => shoot(s)), choice('up', 'Add a video', 'Claude names it and writes the caption', () => add(null)), !s?.done && choice('bulb', world === 'dxb' ? 'Paste a Muse summary' : 'Use my own topic', 'Claude turns it into today\'s script', () => sheet(world === 'dxb' ? 'Muse summary' : 'Your topic', ...feed(world))));
 }
 
-// ---------- film: camera and prompter in one ----------
+// ---------- film ----------
+// A real phone app records the voice in full quality, which a web page cannot promise, so that way comes first.
+const shoot = s => sheet('Film', el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
+  el('ol', { class: 'how' },
+    el('li', {}, el('strong', {}, 'Copy the script'), ib('copy', 'Copy script', () => copy(plain(s.text), 'Script'), 'go wide')),
+    el('li', {}, el('strong', {}, 'Film in CamPrompter'), el('span', {}, 'Paste the script there and choose the iPhone\'s own microphone. Any other teleprompter app works too.'), el('a', { class: 'b wide', href: 'https://apps.apple.com/app/id6476916175', target: '_blank', rel: 'noopener' }, 'Open CamPrompter')),
+    el('li', {}, el('strong', {}, 'Bring the video back'), el('span', {}, 'Save it to Photos, then add it here.'), ib('up', 'Add my video', () => add(s), 'wide'))),
+  ib('cam', 'Film inside SHAI instead', () => film(s), 'quiet'), el('p', { class: 'dim' }, 'Quicker, but your voice can sound duller.'));
+
+// camera and prompter in one
 function film(s) {
   shut?.(); const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'].find(t => window.MediaRecorder?.isTypeSupported?.(t));
   if (!navigator.mediaDevices?.getUserMedia || !type) return sheet('Filming is not available here', el('p', {}, 'This browser cannot record MP4 video. Film with your camera app, then add the video.'), ib('up', 'Add a video', () => add(s), 'go wide'));
