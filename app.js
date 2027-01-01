@@ -254,7 +254,7 @@ function plus() {
 const shoot = s => sheet('Film', el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
   el('ol', { class: 'how' },
     el('li', {}, el('strong', {}, 'Copy the script'), ib('copy', 'Copy script', () => copy(plain(s.text), 'Script'), 'go wide')),
-    el('li', {}, el('strong', {}, 'Film in CamPrompter'), el('span', {}, 'Paste the script there and choose the iPhone\'s own microphone. Any other teleprompter app works too.'), el('a', { class: 'b wide', href: 'https://apps.apple.com/app/id6476916175', target: '_blank', rel: 'noopener' }, 'Open CamPrompter')),
+    el('li', {}, el('strong', {}, 'Film in your Teleprompter app'), el('span', {}, 'Open it on your iPhone, paste the script and record. Keep Bluetooth off so it uses the iPhone\'s own microphone.')),
     el('li', {}, el('strong', {}, 'Bring the video back'), el('span', {}, 'Save it to Photos, then add it here.'), ib('up', 'Add my video', () => add(s), 'wide'))),
   ib('cam', 'Film inside SHAI instead', () => film(s), 'quiet'), el('p', { class: 'dim' }, 'Quicker, but your voice can sound duller.'));
 
