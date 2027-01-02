@@ -49,7 +49,7 @@ async function subscribe() {
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
   today: 'M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', scripts: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 16h6', reels: 'M4 5h16v14H4zM10 9.2v5.6l4.8-2.8z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1-1', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
+  redo: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1-1', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
 const icon = n => { const e = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); e.append(p); return e; };
 const ib = (n, s, on, c = '') => { const b = btn('', on, c); b.type = 'button'; b.append(icon(n), el('span', {}, s)); return b; };
 function canNotify() { return 'PushManager' in window && 'Notification' in window && (Notification.permission !== 'granted' || !store.get('push')); }
@@ -199,18 +199,29 @@ function editScript(s) {
   sheet('Edit script', el('label', {}, 'Title', a), el('label', {}, 'What you say', t), el('p', { class: 'dim' }, 'Leave an empty line between parts. Put **two stars** around the words to highlight.'), ib('check', 'Save script', async () => { await api('script', { n: s.n, title: a.value, text: t.value }); toast('Script saved'); shut?.(); await load(true); }, 'go wide'));
 }
 let tab = 'script';
+const WISH = ['New hook', 'More Gen Z', 'Funnier', 'Shorter', 'More drama', 'Simpler words', 'More Hindi', 'More English'];
+function remake(s) {   // tell the same topic again, with his wish or without one
+  const cap = tab === 'caption', t = el('textarea', { rows: 3, maxlength: 1000, placeholder: 'Optional. For example: start with the 38 applications' }), what = cap ? 'caption' : 'script';
+  sheet('Recreate ' + what, el('p', {}, 'Leave it empty for a surprise, or say what you want. The topic and facts stay the same.'), el('div', { class: 'chips' }, WISH.map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + x.toLowerCase(); } }, x))), t,
+    ib('redo', 'Recreate ' + what, async () => { await api('remake', { n: s.n, part: what, how: t.value }); shut?.(); toast(S.mac ? 'Claude is on it. About a minute.' : 'Saved. Claude starts when your Mac is on.'); await load(true); }, 'go wide'),
+    ib('chat', 'Use the Claude app instead', async () => { await copy(`Recreate this ${what} for my Instagram Reel. Same topic, same facts, nothing invented. ${t.value.trim() ? 'My wish: ' + t.value.trim() : 'Surprise me with a clearly different hook and structure.'}\n\n${cap ? s.caption : plain(s.text)}`, 'Prompt'); sheet('Recreate it in the Claude app', el('p', {}, 'The prompt is copied. Paste it in Claude, then bring the result back here.'), el('a', { class: 'b go wide', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Open Claude'), !cap && ib('edit', 'Paste the new script', () => editScript(s), 'wide')); }, 'quiet'));
+}
 function script(s, hero) {
   const w = of(s), c = el('section', { class: 'card glass script' }), label = el('p', { class: 'dim' }, `${tag(s)}, ${s.date === day(new Date()) ? 'today' : date(s.date)}`, s.done && el('span', { class: 'pill vi' }, 'Filmed'));
   const text = el('textarea', { id: 'cap', rows: 13, maxlength: 2200, value: s.caption, 'aria-label': 'Instagram caption' }), save = async () => { const v = text.value.trim(); if (v === s.caption) return; await api('caption', { n: s.n, caption: v }); s.caption = v; toast('Caption saved'); }; text.onchange = () => save().catch(e => toast(e.message));
-  const body = el('div', { class: 'txt' }); let bar = el('div');
+  const body = el('div', { class: 'txt' }), busy = s.want === 'queued' || s.want === 'writing', again1 = ib('redo', 'Recreate script', () => remake(s), 'wide'); let bar = el('div');
   const paint = () => {
     bar.replaceWith(bar = tabs([['script', 'Script'], ['caption', 'Caption']], tab, k => { tab = k; paint(); }));
-    if (tab === 'script') body.replaceChildren(...rich(s.text), s.note ? el('p', { class: 'dim' }, 'On screen: ' + s.note) : '');
+    if (tab === 'script') body.replaceChildren(...rich(s.text));
     else body.replaceChildren(text, el('p', { class: 'dim' }, 'This goes on Instagram with the reel. Tap to edit. You can still change it before it posts.'));
+    again1.hidden = busy || s.done && tab === 'script'; again1.querySelector('span').textContent = tab === 'caption' ? 'Recreate caption' : 'Recreate script';
   };
   c.append(label, el('h2', {}, s.title), up ? '' : el('div', { class: 'row' }, ib('cam', s.done ? 'Film again' : 'Film now', () => shoot(s), 'go'), ib('up', 'Upload', () => add(s))), s.ask || s.src?.length ? el('div', { class: 'ask' }, s.ask && el('p', {}, s.ask), (s.src || []).map(x => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title || new URL(x.url).hostname))) : '', bar, body); paint();
   c.append(el('div', { class: 'row three' }, ib('copy', 'Copy', () => tab === 'script' ? copy(plain(s.text), 'Script') : copy(text.value, 'Caption')), ib('edit', 'Edit', () => tab === 'script' ? editScript(s) : text.focus()), ib(s.done ? 'back' : 'check', s.done ? 'Not filmed' : 'Filmed', act('done', { n: s.n, done: !s.done }, s.done ? 'Not filmed' : 'Marked as filmed'))));
-  if (!s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? 'New Muse summary' : 'Another topic', () => again(s), 'quiet'));
+  if (busy) c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, S.mac ? 'Claude is writing a new version. This one stays until it is ready.' : 'Claude starts when your Mac is on.')));
+  else if (s.note) c.append(el('p', { class: 'warn' }, s.note));
+  c.append(again1); if (s.prev && !busy) c.append(ib('back', 'Bring back the last version', act('undo', { n: s.n }, 'The other version is back'), 'quiet'));
+  if (!busy && !s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? 'New Muse summary' : 'Another topic', () => again(s), 'quiet'));
   return c;
 }
 
@@ -408,7 +419,7 @@ const SCREEN = {
 };
 function draw() {
   if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open); if (v) world = of(v); document.body.dataset.world = world;
-  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text.length]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text, x.caption, x.note, !!x.prev]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
   const n = waiting(world), tabOf = (k, t, i) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(i), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null);

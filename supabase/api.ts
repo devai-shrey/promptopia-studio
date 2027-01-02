@@ -189,7 +189,7 @@ async function plan(brand: string, facts: string, own: Row = null) {
   if (!own && brand === "dxb" && facts.length < 12) throw new Bad("Paste today's Muse summary first");
   const date = today(), s = ok(await db.from("scripts").select("n,done").eq("brand", brand).eq("date", date).lt("n", OLD).maybeSingle()) as Row;
   if (s?.done) throw new Bad("Today's script is already filmed. The next one comes tomorrow.");
-  const u: Row = { title: "Today's script", text: "", caption: "", note: "", ask: "", src: [], facts, want: "queued", want_at: null, ...own };
+  const u: Row = { title: "Today's script", text: "", caption: "", note: "", ask: "", src: [], redo: null, prev: null, facts, want: "queued", want_at: null, ...own };
   if (s) { ok(await db.from("scripts").update(u).eq("n", s.n)); return; }
   const l = ok(await db.from("scripts").select("n").eq("brand", brand).lt("n", OLD).order("n", { ascending: false }).limit(1)) as Row[];
   ok(await db.from("scripts").insert({ ...u, n: (l[0]?.n ?? (brand === "dxb" ? 1000 : 0)) + 1, date, brand }));
@@ -204,7 +204,16 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
   async script(b) {   // his own edit of the words or the title
-    const t = str(b.text, 4000), u: Row = { text: t, want: null }; if (b.title != null) { u.title = str(b.title, 80); if (!u.title) throw new Bad("Give it a title"); } ok(await db.from("scripts").update(u).eq("n", Number(b.n))); return {};
+    const t = str(b.text, 4000), u: Row = { text: t, want: null, redo: null }; if (b.title != null) { u.title = str(b.title, 80); if (!u.title) throw new Bad("Give it a title"); } ok(await db.from("scripts").update(u).eq("n", Number(b.n))); return {};
+  },
+  async remake(b) {   // the same topic told again, with or without his wish; the last version can come back
+    const s = ok(await db.from("scripts").select().eq("n", Number(b.n)).lt("n", OLD).maybeSingle()) as Row, part = b.part === "caption" ? "caption" : "script"; if (!s?.text) throw new Bad("There is no script yet", 404);
+    if (s.want === "queued" || s.want === "writing") throw new Bad("Claude is already working on it"); if (s.done && part === "script") throw new Bad("This one is already filmed. You can still recreate its caption.");
+    ok(await db.from("scripts").update({ redo: { part, how: str(b.how, 1000) }, want: "queued", want_at: null, note: "" }).eq("n", s.n)); return {};
+  },
+  async undo(b) {     // swaps with the version before
+    const s = ok(await db.from("scripts").select().eq("n", Number(b.n)).maybeSingle()) as Row; if (!s?.prev) throw new Bad("There is no earlier version"); if (s.want === "queued" || s.want === "writing") throw new Bad("Wait until Claude is done");
+    const { title, text, caption } = s; ok(await db.from("scripts").update({ ...s.prev, prev: { title, text, caption } }).eq("n", s.n)); return {};
   },
   async daily(b) {    // today's script: PROMPTOPIA from the web (or his own topic), DXB LAB from the Muse summary he pastes
     await plan(b.brand === "dxb" ? "dxb" : "pro", str(b.facts, 12000), b.text ? { text: str(b.text, 4000), title: str(b.title, 60) || "Today's script", caption: caption(b.caption), want: null } : null); return {};
@@ -268,16 +277,20 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
       // one script at a time; picked up again if the Mac stopped halfway for 15 minutes
       const l = ok(await db.from("scripts").select().not("want", "is", null).order("n")) as Row[], w = l.find((x) => x.want === "queued" || x.want === "writing" && Date.now() - Date.parse(x.want_at) > 9e5); if (!w || l.some((x) => x !== w && x.want === "writing" && Date.now() - Date.parse(x.want_at) < 9e5)) return {};
       ok(await db.from("scripts").update({ want: "writing", want_at: now() }).eq("n", w.n)); const recent = ok(await db.from("scripts").select("title,text,date").eq("brand", w.brand).lt("n", OLD).neq("n", w.n).neq("text", "").order("date", { ascending: false }).limit(20)) as Row[];
-      return { write: { n: w.n, brand: w.brand, facts: w.facts, date: today(), recent } };
+      return { write: { n: w.n, brand: w.brand, facts: w.facts, date: today(), recent, redo: w.redo ? { ...w.redo, title: w.title, text: w.text, caption: w.caption } : null } };
     }
     const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
     await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
     return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, brand: v.brand, script: v.scripts?.text ?? "", feedback: v.feedback, caption: v.caption, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
   },
   async written(b) {
-    const s = ok(await db.from("scripts").select("n,title,want,brand").eq("n", Number(b.n)).maybeSingle()) as Row; if (!s || s.want !== "writing") return {};   // he edited it himself meanwhile
+    const s = ok(await db.from("scripts").select().eq("n", Number(b.n)).maybeSingle()) as Row; if (!s || s.want !== "writing") return {};   // he edited it himself meanwhile
     const tell = (t: string, m: string) => s.n < OLD ? notify(t, m, "s" + s.n) : null;
-    if (b.error) { ok(await db.from("scripts").update({ want: "failed", note: str(b.error, 200) }).eq("n", s.n)); await tell("Today's script is not written", str(b.error, 120)); return {}; }
+    if (b.error) { ok(await db.from("scripts").update({ want: s.redo ? null : "failed", redo: null, note: str(b.error, 200) }).eq("n", s.n)); await tell("Today's script is not written", str(b.error, 120)); return {}; }
+    if (s.redo) {
+      const prev = { title: s.title, text: s.text, caption: s.caption }, cap = str(b.caption, 2200), u: Row = s.redo.part === "caption" ? { caption: cap } : { title: str(b.title, 60) || s.title, text: str(b.text, 4000), caption: cap };
+      ok(await db.from("scripts").update({ ...u, prev, redo: null, want: null, note: "" }).eq("n", s.n)); await tell(s.redo.part === "caption" ? "New caption is ready" : "New script is ready", u.title || s.title); return {};
+    }
     const src = (Array.isArray(b.src) ? b.src : []).filter((x: Row) => /^https:\/\/[^\s"<>]+$/.test(x?.url ?? "")).slice(0, 4).map((x: Row) => ({ title: str(x.title, 120), url: str(x.url, 500) }));
     ok(await db.from("scripts").update({ text: str(b.text, 4000), caption: str(b.caption, 2200), title: str(b.title, 60) || s.title, ask: str(b.why, 300), src, want: null }).eq("n", s.n)); await tell("Your script is ready", str(b.title, 60) || s.title); return {};
   },
