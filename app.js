@@ -317,12 +317,12 @@ function review(s, f) {
 // ---------- Instagram ----------
 const ext = (t, href) => el('a', { class: 'b wide', href, target: '_blank', rel: 'noopener' }, t);
 function connect() {
-  sheet('Connect Instagram', el('p', {}, 'Do this once and approved reels and stories post by themselves. It takes about 10 minutes and is easiest on your Mac.'), el('ol', { class: 'how' },
-    el('li', {}, el('strong', {}, 'Use a public Business account'), el('span', {}, 'In Instagram: Settings, Account type and tools. Stories need Business, not Creator.')),
-    el('li', {}, el('strong', {}, 'Create a Meta app'), el('span', {}, 'Create app, then choose the use case "Manage messaging & content on Instagram".'), ext('Open Meta for Developers', 'https://developers.facebook.com/apps/')),
-    el('li', {}, el('strong', {}, 'Get the token'), el('span', {}, 'Open the use case, then "API setup with Instagram login". Tap "Add all required permissions" and make sure instagram_business_content_publish is in the list. Then add your account, tap Generate token and copy it.')),
-    el('li', {}, el('strong', {}, 'Save it in Supabase'), el('span', {}, 'Name: INSTAGRAM_TOKEN. Value: paste the token. Never send the token to anyone or paste it in a chat.'), ib('copy', 'Copy the name', () => copy('INSTAGRAM_TOKEN', 'Name'), 'wide'), ext('Open Supabase secrets', 'https://supabase.com/dashboard/project/nfnsbgjemhpnasnzsawn/functions/secrets')),
-    el('li', {}, el('strong', {}, 'Check'), el('span', {}, 'SHAI shows your account name when it works.'), ib('check', 'Check connection', async () => { await load(true); if (auto()) { shut?.(); toast('Connected to @' + S.insta.name); } else throw new Error(S.insta?.error || 'Not connected yet'); }, 'go wide'))));
+  sheet('Turn on auto-posting', el('p', {}, 'Free, with Buffer. Do this once, about 5 minutes. Then approved reels and stories post by themselves.'), el('ol', { class: 'how' },
+    el('li', {}, el('strong', {}, 'Make a free Buffer account'), el('span', {}, 'Choose the Free plan. No card is needed.'), ext('Open Buffer', 'https://buffer.com/signup')),
+    el('li', {}, el('strong', {}, 'Connect Instagram there'), el('span', {}, 'In Buffer: Channels, then Instagram. Log in as shrey.ai.dev. It must be a Business or Creator account.')),
+    el('li', {}, el('strong', {}, 'Create a key'), el('span', {}, 'In Buffer: Settings, then API. Create a personal key with all permissions and copy it.'), ext('Open Buffer API settings', 'https://publish.buffer.com/settings/api')),
+    el('li', {}, el('strong', {}, 'Save the key in Supabase'), el('span', {}, 'Name: BUFFER_API_KEY. Value: paste the key. Never send the key to anyone or paste it in a chat.'), ib('copy', 'Copy the name', () => copy('BUFFER_API_KEY', 'Name'), 'wide'), ext('Open Supabase secrets', 'https://supabase.com/dashboard/project/nfnsbgjemhpnasnzsawn/functions/secrets')),
+    el('li', {}, el('strong', {}, 'Check'), el('span', {}, 'SHAI shows your account name when it works.'), ib('check', 'Check connection', async () => { await load(true); if (auto()) { shut?.(); toast('Connected to @' + S.insta.name); } else throw new Error(S.insta?.error || 'Not connected yet. A new key can take a minute.'); }, 'go wide'))));
 }
 
 // ---------- one reel ----------
@@ -350,7 +350,7 @@ function detail(v) {
     const save = async t => { await api('approve', { id: v.id, at: t.toISOString(), caption: cap.value, reel: reel.checked, story: story.checked }); toast((live ? 'Scheduled for ' : 'Reminder set for ') + soft(t)); await load(true); go('reels'); };
     const go1 = ib('check', '', () => { const t = new Date(at.value); if (isNaN(t)) throw new Error('Choose a time'); if (t < Date.now() - 6e4) throw new Error('That time has passed. Choose a later one.'); return save(t); }, 'go wide'); at.onchange = paint; paint();
     out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')),
-      el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !live && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected, so this only sets a reminder. You post it yourself.'), !live && ib('link', 'Connect Instagram', connect, 'wide')));
+      el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !live && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected, so this only sets a reminder. You post it yourself.'), !live && ib('link', 'Turn on auto-posting', connect, 'wide')));
     if (v.final) out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide')));
     out.push(el('section', { class: 'plain' }, ib('send', live ? 'Post now' : 'Post it myself now', async b => { if (live && !sure(b, 'Tap again to post now', 'Post now')) return; await save(new Date()); }, 'quiet'), v.status === 'approved' && ib('back', 'Cancel schedule', act('unschedule', { id: v.id }, 'Schedule cancelled'), 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, go1));
     return out;
@@ -360,7 +360,7 @@ function detail(v) {
   if (v.status === 'uploading' && up?.job?.id !== v.id) c.append(el('p', {}, 'This upload did not finish. Delete it and upload the video again.'));
   if (v.status === 'manual') c.append(el('p', {}, 'Save the reel, copy the caption, then post both in Instagram.'), el('div', { class: 'row' }, v.save && el('a', { class: 'b', href: v.save }, icon('save'), el('span', {}, 'Save video')), ib('copy', 'Copy caption', () => copy(v.caption, 'Caption'))), ib('check', 'I posted it', act('posted', { id: v.id }, 'Marked as posted'), 'go wide'), btn('Choose another time', act('unschedule', { id: v.id }), 'quiet'));
   if (v.link) c.append(el('a', { class: 'b go wide', href: v.link, target: '_blank', rel: 'noopener' }, 'See it on Instagram'));
-  if (v.status === 'failed') c.append(btn('Try again', act('retry', { id: v.id }, 'Trying again'), 'go wide'));
+  if (v.status === 'failed') c.append(btn('Try again', act('retry', { id: v.id }, 'Trying again'), 'go wide'), v.post_at ? btn('I posted it myself', act('posted', { id: v.id }, 'Marked as posted'), 'quiet') : '');
   if (v.caption && ['posted', 'posting'].includes(v.status)) c.append(ib('copy', 'Copy caption', () => copy(v.caption, 'Caption')));
   if (c.childNodes.length) out.push(c); out.push(el('section', { class: 'plain' }, ...more(v))); return out;
 }
@@ -370,7 +370,7 @@ const more = v => [v.save && !BUSY.includes(v.status) && v.status !== 'manual' &
 const mine = a => a.filter(x => of(x) === world), current = (k = day(new Date())) => mine(S.scripts).find(x => x.date === k);
 const SCREEN = {
   today() {
-    const now = day(new Date()), k = sel || now, s = current(k), out = [...masthead(), setup(), !auto() && el('button', { type: 'button', class: 'choice', style: 'margin-bottom:14px', onclick: connect }, el('span', { class: 'ico' }, icon('link')), el('span', {}, el('strong', {}, 'Auto-posting is off'), el('span', { class: 'dim' }, 'Connect Instagram so reels post by themselves'))), days()];
+    const now = day(new Date()), k = sel || now, s = current(k), out = [...masthead(), setup(), !auto() && el('button', { type: 'button', class: 'choice', style: 'margin-bottom:14px', onclick: connect }, el('span', { class: 'ico' }, icon('link')), el('span', {}, el('strong', {}, 'Auto-posting is off'), el('span', { class: 'dim' }, 'Turn it on for free so reels post by themselves'))), days()];
     if (k !== now) {   // another day: what was filmed, posted or is scheduled
       const vs = onDay(k), name = date(k); out.push(el('h1', { class: 'gap' }, name), ...vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${label(v)}, ${sub(v)}`, () => go('reels', v.id))));
       if (s?.text) out.push(script(s)); else if (!vs.length || k < now) out.push(el('p', { class: 'empty' }, k > now ? `${WORLD[world].name}'s script is made on the day itself, so it is fresh.` : `No ${WORLD[world].name} script on this day.`)); return out;
@@ -387,7 +387,7 @@ const SCREEN = {
   settings() {
     const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
     const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
-    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), !auto() && ib('link', 'Connect Instagram', connect, 'go wide'), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
+    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), !auto() && ib('link', 'Turn on auto-posting', connect, 'go wide'), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
       el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
       el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
