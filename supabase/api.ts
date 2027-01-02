@@ -105,65 +105,88 @@ async function bcall(url: string, body: Row, head: Row = {}) {
   const r = await fetch(url, { method: "POST", headers: { authorization: "Bearer " + k, "content-type": "application/json", ...head }, body: JSON.stringify(body), signal: AbortSignal.timeout(50e3) }), j = await r.json().catch(() => ({}));
   if (r.status === 401 || j.errors?.some((e: Row) => /UNAUTH/i.test(e.extensions?.code ?? ""))) throw new Error("Buffer did not accept the key. Make a new one and save it again.");
   if (r.status === 403 || j.errors?.some((e: Row) => e.extensions?.code === "FORBIDDEN")) throw new Error("The Buffer key may not do this. Make a new key with all permissions.");
+  if (j.errors?.some((e: Row) => /NOT_FOUND/i.test(e.extensions?.code ?? "") || /not found/i.test(e.message ?? ""))) throw new Error("gone");
   if (!r.ok || j.errors?.length) throw new Error("Buffer: " + str(j.errors?.[0]?.message || j.message || j.error || r.status, 300)); return j;
 }
 const gql = async (query: string, variables: Row = {}) => (await bcall("https://api.buffer.com", { query, variables })).data;
 const Q = {
   orgs: "{ account { organizations { id name } } }",
-  channels: "query C($o: OrganizationId!) { channels(input: { organizationId: $o }) { id name service isDisconnected isLocked } }",
+  channels: "query C($o: OrganizationId!) { channels(input: { organizationId: $o }) { id name service isDisconnected isLocked isQueuePaused } }",
   asset: "query A($o: OrganizationId!, $i: [AssetId!]!) { assets(input: { organizationId: $o, ids: $i }) { edges { node { id status } } } }",
-  create: "mutation P($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }",
-  post: "query S($id: PostId!) { post(input: { id: $id }) { id status externalLink error { message } } }",
+  create: "mutation P($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status dueAt } } ... on MutationError { message } } }",
+  post: "query S($id: PostId!) { post(input: { id: $id }) { id status dueAt externalLink error { message } } }",
+  drop: "mutation D($id: PostId!) { deletePost(input: { id: $id }) { __typename ... on VoidMutationError { message } } }",
 };
 async function channel() {   // looked up once, then once a day, because Buffer counts requests
-  const h = await sha(bkey()!), c = await get("buffer"); if (c?.h === h && Date.now() - c.at < (c.error ? 2 * 6e4 : 864e5)) { if (c.error) throw new Error(c.error); return c; }
+  const h = await sha(bkey()!), c = await get("buffer"); if (c?.h === h && Date.now() - c.at < (c.error || c.paused ? 2 * 6e4 : 864e5)) { if (c.error) throw new Error(c.error); return c; }
   try {
     const all: Row[] = []; for (const o of (await gql(Q.orgs)).account.organizations as Row[]) all.push(...((await gql(Q.channels, { o: o.id })).channels as Row[]).filter((x) => x.service === "instagram").map((x) => ({ ...x, org: o.id })));
     const x = all.find((a) => a.name === "shrey.ai.dev") ?? (all.length === 1 ? all[0] : null);
     if (!x) throw new Error(all.length ? "Buffer has several Instagram accounts. Connect shrey.ai.dev there." : "The key works. Now connect your Instagram account in Buffer.");
     if (x.isLocked) throw new Error(`Buffer has locked @${x.name}. Open Buffer, Channels, and unlock it or remove extra channels.`);
     if (x.isDisconnected) throw new Error(`Buffer lost its connection to @${x.name}. Open Buffer, Channels, and tap Reconnect.`);
-    const v = { h, at: Date.now(), id: x.id, org: x.org, name: x.name }; await set("buffer", v); return v;
+    const v = { h, at: Date.now(), id: x.id, org: x.org, name: x.name, paused: !!x.isQueuePaused }; await set("buffer", v); return v;
   } catch (e) { await set("buffer", { h, at: Date.now(), error: (e as Error).message }); throw e; }
 }
+const clock = (t: string) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+// Buffer chooses the time from its own posting schedule. SHAI says "scheduled" only once Buffer has given that time.
+// The story follows by itself as soon as the reel is out.
+const idle = (v: Row) => { const g = v.ig, s = g?.reel?.p ? g.reel : g?.story; return !!(g?.due && s?.p && !s.id && Date.now() < Date.parse(g.due) + 2e4 && Date.now() - (g.seen ?? 0) < 3 * 36e5); };   // nothing to ask Buffer yet
 async function viaBuffer(v: Row) {
-  const g = v.ig?.by === "buffer" ? v.ig : { by: "buffer" }, c = await channel(), save = () => db.from("videos").update({ ig: g, updated_at: now() }).eq("id", v.id).then(ok);
+  const g = v.ig?.by === "buffer" ? v.ig : { by: "buffer" }, c = await channel(), put = (u: Row = {}) => db.from("videos").update({ ig: g, ...u, updated_at: now() }).eq("id", v.id).then(ok);
+  if (!g.due && !g.now && v.post_at) await put({ post_at: null, step: "Sending to Buffer" });   // an older time chosen in SHAI no longer counts
   if (!g.asset) {
     const url = await link(v.preview, 7200); if (!url) throw new Error("The finished video is missing");
     const a = await bcall("https://uploads.buffer.com/uploads/url", { url, metadata: { filename: "reel.mp4", organizationId: c.org } }, { prefer: "wait=30" }); if (!a.id) throw new Error("Buffer did not take the video");
-    g.asset = a.id; g.t = Date.now(); g.ready = a.status === "ready"; await save();
+    g.asset = a.id; g.t = Date.now(); g.ready = a.status === "ready"; await put();
   }
   if (!g.ready) {
     const n = (await gql(Q.asset, { o: c.org, i: [g.asset] })).assets.edges[0]?.node;
-    if (n?.status === "failed" || Date.now() - g.t > 20 * 6e4) { delete g.asset; await save(); throw new Error("Buffer could not read the video"); }
-    if (n?.status !== "ready") return; g.ready = true; await save();
+    if (n?.status === "failed" || Date.now() - g.t > 20 * 6e4) { delete g.asset; await put(); throw new Error("Buffer could not read the video"); }
+    if (n?.status !== "ready") return; g.ready = true; await put();
   }
-  for (const [k, on] of [["reel", v.post_reel], ["story", v.post_story]] as const) {
-    const s = g[k] ??= {}; if (!on || s.id) continue;
+  const kinds = ([["reel", v.post_reel], ["story", v.post_story]] as const).filter(([, on]) => on).map(([k]) => k);
+  for (const k of kinds) {
+    const s = g[k] ??= {}, first = k === kinds[0], live = g.now || !first; if (s.id) continue;
+    const timed = async (due: string | null) => {
+      if (live || !due || g.due === due) return; const moved = !!g.due; g.due = due; await put({ post_at: due, step: "Scheduled by Buffer" });
+      await notify(moved ? "Buffer changed the time" : "Buffer scheduled your reel", `${v.title}: ${clock(due)}`, v.id);
+    };
     if (!s.p) {
-      const unsure = new Error(`Buffer did not confirm the ${k}. Look at Instagram first. Tap Try again only if it is not there.`);   // never post twice
-      if (s.asked) throw unsure; s.asked = true; await save();
-      const d = (await gql(Q.create, { input: { channelId: c.id, schedulingType: "automatic", mode: "shareNow", needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } } }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await save(); throw e; })).createPost;
-      if (!d.post) { delete s.asked; await save(); throw new Error(`Buffer, ${k}: ` + str(d.message, 300)); }
-      s.p = d.post.id; s.t = Date.now(); await save(); continue;
+      if (!live && c.paused) throw new Error("The queue is paused in Buffer. Open Buffer and resume it.");
+      const unsure = new Error(`Buffer did not confirm the ${k}. Look in Buffer and on Instagram first. Tap Try again only if it is not there.`);   // never post twice
+      if (s.asked) throw unsure; s.asked = true; await put();
+      const d = (await gql(Q.create, { input: { channelId: c.id, schedulingType: "automatic", mode: live ? "shareNow" : "addToQueue", needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } } }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await put(); throw e; })).createPost;
+      if (!d.post) { delete s.asked; await put(); throw new Error(`Buffer, ${k}: ` + str(d.message, 300)); }
+      s.p = d.post.id; s.t = g.seen = Date.now(); await put(live ? { status: "posting", step: `Posting the ${k}` } : {}); await timed(d.post.dueAt); return;
     }
-    const q = (await gql(Q.post, { id: s.p })).post;
-    if (q.status === "sent") { s.id = s.p; if (k === "reel" && /^https:\/\/(www\.)?instagram\.com\//.test(q.externalLink ?? "")) g.link = q.externalLink; await save(); }
-    else if (q.status === "error") { s.bad = true; await save(); throw new Error(`Instagram refused the ${k}: ` + str(q.error?.message, 300)); }
-    else if (Date.now() - s.t > 30 * 6e4) throw new Error(`The ${k} is stuck in Buffer. Open Buffer to see it.`);
+    const q = (await gql(Q.post, { id: s.p }).catch((e) => { if (e.message === "gone") return { post: null }; throw e; })).post; g.seen = Date.now();
+    if (!q) { if (live) throw new Error(`The ${k} was removed in Buffer.`); await put({ status: "review", step: "Ready for you", post_at: null, ig: null }); await notify("Removed in Buffer", `${v.title} is back in SHAI for you to approve.`, v.id); return; }
+    if (q.status === "sent") { s.id = s.p; if (k === "reel" && /^https:\/\/(www\.)?instagram\.com\//.test(q.externalLink ?? "")) g.link = q.externalLink; await put(); continue; }
+    if (q.status === "error") { s.bad = true; await put(); throw new Error(`Instagram refused the ${k}: ` + str(q.error?.message, 300)); }
+    await put(); await timed(q.dueAt);
+    if (!live && !g.due && Date.now() - s.t > 30 * 6e4) throw new Error("Buffer gave no time. Open Buffer, Channels, and add posting times.");
+    if (Date.now() - (live ? s.t : Date.parse(g.due ?? now())) > 30 * 6e4) throw new Error(`The ${k} is stuck in Buffer. Open Buffer to see it.`);
+    return;
   }
-  if ((!v.post_reel || g.reel.id) && (!v.post_story || g.story.id)) { await move(v.id, ["posting"], { status: "posted", step: "Posted", error: null, ig: g, posted_at: now() }); await notify("Posted to Instagram", v.title, v.id); }
+  await move(v.id, ["posting", "approved"], { status: "posted", step: "Posted", error: null, ig: g, posted_at: now() }); await notify("Posted to Instagram", v.title, v.id);
+}
+async function release(v: Row) {   // take a waiting reel out of Buffer before it is changed, cancelled or deleted here
+  const g = v.ig; if (g?.by !== "buffer") return; const ks = [g.reel, g.story].filter(Boolean) as Row[];
+  if (ks.some((s) => s.id)) throw new Bad("It is already on Instagram"); if (v.status === "approved" && !g.due && v.tick_at && Date.now() - Date.parse(v.tick_at) < 9e4) throw new Bad("Buffer is taking it right now. Try again in two minutes.");
+  for (const s of ks) { if (s.asked && !s.p) throw new Bad("Buffer has not confirmed this reel. Delete it in Buffer first."); if (!s.p || s.bad) continue;
+    try { const d = (await gql(Q.drop, { id: s.p })).deletePost; if (d.message) throw new Error(d.message); } catch (e) { if ((e as Error).message !== "gone") throw new Bad("Buffer did not let go of the reel. Try again, or delete it in Buffer."); } }
 }
 const connected = async () => !!bkey() || !!(await token());
 
 async function tick() {
   const on = await connected();
-  for (const v of ok(await db.from("videos").select("id,title").eq("status", "approved").lte("post_at", now())) as Row[]) {
+  if (!bkey()) for (const v of ok(await db.from("videos").select("id,title").eq("status", "approved").lte("post_at", now())) as Row[]) {
     try { await move(v.id, ["approved"], on ? { status: "posting", step: "Posting to Instagram", tick_at: null } : { status: "manual", step: "Time to post" }); if (!on) await notify("Time to post", `${v.title}. Tap to save the reel and copy the caption.`, v.id); } catch { /* changed meanwhile */ }
   }
-  for (const v of ok(await db.from("videos").select().eq("status", "posting").order("post_at").limit(3)) as Row[]) {
+  for (const v of (ok(await db.from("videos").select().in("status", bkey() ? ["approved", "posting"] : ["posting"]).order("created_at").limit(40)) as Row[]).filter((v) => !bkey() || !idle(v)).slice(0, 3)) {
     // one run at a time per video, so two overlapping timers can never post the same reel twice
-    let c = db.from("videos").update({ tick_at: now() }).eq("id", v.id).eq("status", "posting"); c = v.tick_at ? c.eq("tick_at", v.tick_at) : c.is("tick_at", null);
+    let c = db.from("videos").update({ tick_at: now() }).eq("id", v.id).eq("status", v.status); c = v.tick_at ? c.eq("tick_at", v.tick_at) : c.is("tick_at", null);
     if (v.tick_at && Date.now() - Date.parse(v.tick_at) < 45e3 || !(ok(await c.select("id")) as Row[]).length) continue;
     try { await (bkey() ? viaBuffer(v) : publish(v)); }
     catch (e) { const m = (e as Error).message; await db.from("videos").update({ status: "failed", step: "Posting stopped", error: m, updated_at: now() }).eq("id", v.id); await notify("Posting stopped", `${v.title}: ${m}`.slice(0, 180), v.id); }
@@ -198,8 +221,8 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   // --- phone
   async state() {
     const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().lt("n", OLD).order("n", { ascending: false }).limit(200).then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
-    let insta: Row = null; try { if (bkey()) insta = { name: (await channel()).name, via: "Buffer" }; else { const a = await account(); insta = a && { name: a.name, type: a.type }; } } catch (e) { insta = { error: (e as Error).message }; }
-    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, next: raw?.next ?? null, rawUrl: await link(raw?.view ?? null, 21600), url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
+    let insta: Row = null; try { if (bkey()) insta = { name: (await channel()).name, via: "Buffer" }; else { const a = await account(); insta = a && { name: a.name, type: a.type }; } } catch (e) { insta = { error: (e as Error).message, ...(bkey() ? { via: "Buffer" } : {}) }; }
+    const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, buf: ig?.by === "buffer", next: raw?.next ?? null, rawUrl: await link(raw?.view ?? null, 21600), url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
     return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey };
   },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
@@ -245,22 +268,28 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     if (["queued", "working"].includes(v.status)) {   // still editing: kept, and applied right after this version
       ok(await db.from("videos").update({ raw: { ...v.raw, next: [v.raw.next, t].filter(Boolean).join("\n") } }).eq("id", v.id)); return {};
     }
-    await move(v.id, ["review", "approved", "manual"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
+    if (v.status === "approved") await release(v);
+    await move(v.id, ["review", "approved", "manual"], { status: "queued", step: "Waiting for your Mac", feedback: t, post_at: null, ig: null, ...(b.caption != null ? { caption: caption(b.caption) } : {}) }); return {}; },
   async approve(b) {
-    const v = await video(b.id), at = new Date(b.at); if (isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
+    const v = await video(b.id), at = new Date(b.at), buf = !!bkey(); if (!buf && isNaN(+at)) throw new Bad("Choose a time"); if (!b.reel && !b.story) throw new Bad("Choose reel, story or both"); if (!v.preview) throw new Bad("The finished video is missing");
     const cap = caption(b.caption);
+    if (buf) {
+      if (v.status === "approved") await release(v);
+      await move(v.id, ["review", "approved", "manual"], { status: "approved", step: b.now ? "Posting now" : "Sending to Buffer", post_at: null, tick_at: null, caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: { by: "buffer", ...(b.now ? { now: true } : {}) } }); return {};
+    }
     await move(v.id, ["review", "approved", "manual"], { status: "approved", step: "Scheduled", post_at: at.toISOString(), caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: null }); return {};
   },
-  async unschedule(b) { await move((await video(b.id)).id, ["approved", "manual"], { status: "review", step: "Ready for you", post_at: null }); return {}; },
+  async unschedule(b) { const v = await video(b.id); if (v.status === "approved") await release(v); await move(v.id, ["approved", "manual"], { status: "review", step: "Ready for you", post_at: null, ig: null }); return {}; },
   async retry(b) {
     const v = await video(b.id);
     if (v.ig?.by === "buffer") { for (const k of ["reel", "story"]) { const s = v.ig[k]; if (s && !s.id && (s.bad || !s.p)) v.ig[k] = {}; } ok(await db.from("videos").update({ ig: v.ig }).eq("id", v.id)); }
-    if (v.post_at && v.preview) await move(v.id, ["failed"], { status: "posting", step: "Posting to Instagram", error: null, tick_at: null });
+    if (v.ig?.by === "buffer" && v.preview) await move(v.id, ["failed"], { status: "approved", step: "Sending to Buffer", error: null, tick_at: null });
+    else if (v.post_at && v.preview) await move(v.id, ["failed"], { status: "posting", step: "Posting to Instagram", error: null, tick_at: null });
     else await move(v.id, ["failed"], { status: "queued", step: "Waiting for your Mac", error: null }); return {};
   },
   async posted(b) { await move((await video(b.id)).id, ["manual", "review", "approved", "failed"], { status: "posted", step: "Posted by you", posted_at: now() }); return {}; },
   async remove(b) {
-    const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); const p = [v.preview, v.thumb, v.raw?.view].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
+    const v = await video(b.id); if (["working", "posting"].includes(v.status)) throw new Bad("Wait until this step is finished"); if (v.status === "approved") await release(v); const p = [v.preview, v.thumb, v.raw?.view].filter(Boolean); await clearRaw(v); if (p.length) await media.remove(p); ok(await db.from("videos").delete().eq("id", v.id)); return {};
   },
   async settime(b) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)) throw new Bad("Choose a time"); await set(b.brand === "dxb" ? "post_time_dxb" : "post_time", b.time); return {}; },
   async sub(b) {

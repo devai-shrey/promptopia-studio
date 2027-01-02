@@ -135,13 +135,13 @@ const choice = (i, t, d, on) => el('button', { type: 'button', class: 'choice', 
 
 // ---------- pieces ----------
 const LABEL = { uploading: 'Uploading', queued: 'In line', working: 'Editing', review: 'Ready for you', approved: 'Scheduled', posting: 'Posting', manual: 'Time to post', posted: 'Posted', failed: 'Stopped' };
-const auto = () => !!S.insta && !S.insta.error, label = v => v.status === 'approved' && !auto() ? 'Reminder set' : LABEL[v.status];   // without Instagram connected SHAI can only remind him
+const auto = () => !!S.insta && !S.insta.error, via = () => !!S.insta?.via, held = v => via() && v.status === 'approved', label = v => held(v) ? v.post_at ? 'Scheduled' : 'Sending to Buffer' : v.status === 'approved' && !auto() ? 'Reminder set' : LABEL[v.status];   // without Instagram connected SHAI can only remind him
 const BUSY = ['queued', 'working'], NEED = ['review', 'manual', 'failed'];
 const soft = d => { const t = new Date(), k = day(d), hm = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }); const tm = new Date(); tm.setDate(t.getDate() + 1); return (k === day(t) ? 'Today' : k === day(tm) ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hm; };
-const sub = v => v.status === 'approved' ? soft(new Date(v.post_at)) : v.status === 'posted' ? soft(new Date(v.posted_at)) : BUSY.includes(v.status) ? (S.mac || v.status === 'working' ? v.step : 'Waiting for your Mac to be on') : v.status === 'uploading' ? 'Not finished' : v.error || '';
+const sub = v => held(v) && !v.post_at ? 'Waiting for the time from Buffer' : v.status === 'approved' ? soft(new Date(v.post_at)) : v.status === 'posted' ? soft(new Date(v.posted_at)) : BUSY.includes(v.status) ? (S.mac || v.status === 'working' ? v.step : 'Waiting for your Mac to be on') : v.status === 'uploading' ? 'Not finished' : v.error || '';
 const pill = v => el('span', { class: 'pill ' + (NEED.includes(v.status) ? v.status === 'failed' ? 'bad' : 'hot' : v.status === 'posted' ? 'vi' : '') }, label(v));
 const STEPS = ['Filmed', 'Editing', 'Your OK', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
-const steps = v => el('ol', { class: 'steps' }, STEPS.map((s, i) => { const n = v.status === 'failed' && v.post_at ? 4 : AT[v.status]; return el('li', { class: i < n ? 'ok' : i === n ? 'now' : '', 'aria-current': i === n && 'step' }, s); }));
+const steps = v => el('ol', { class: 'steps' }, STEPS.map((s, i) => { const n = v.status === 'failed' && (v.post_at || v.buf) ? 4 : held(v) && v.post_at ? 4 : AT[v.status]; if (s === 'Scheduled' && held(v) && !v.post_at) s = 'Sending'; return el('li', { class: i < n ? 'ok' : i === n ? 'now' : '', 'aria-current': i === n && 'step' }, s); }));
 const rich = t => t.split(/\n\s*\n/).map(p => el('p', {}, p.split('**').map((x, i) => i % 2 ? el('b', {}, x) : x)));
 const head = (title, small, right) => el('header', {}, el('div', {}, el('h1', {}, title), small && el('p', { class: 'dim' }, small)), right);
 const gear = () => el('button', { type: 'button', class: 'round glass', 'aria-label': 'Settings', onclick: () => go('settings') }, icon('gear'));
@@ -355,6 +355,7 @@ function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
   for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
+const newVersion = (v, cap) => el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide'));
 const FIXES = ['Edit it again from scratch', 'Captions are missing', 'Empty part at the start', 'Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
 function fix(v) {   // say what is wrong; Claude changes only that
   const busy = BUSY.includes(v.status), t = el('textarea', { id: 'chg', rows: 3, maxlength: 3000, placeholder: 'For example: at 0:05 my voice is cut, keep that line' });
@@ -372,11 +373,23 @@ function detail(v) {
     const cap = el('textarea', { id: 'cap', rows: 9, value: v.caption, maxlength: 2200 }), at = el('input', { type: 'datetime-local', value: local(v.post_at ? new Date(v.post_at) : slot()), 'aria-label': 'Date and time' }), reel = el('input', { type: 'checkbox', checked: v.post_reel }), story = el('input', { type: 'checkbox', checked: v.post_story });
     const chips = el('div', { class: 'chips' }), name = () => { const t = new Date(at.value); go1.querySelector('span').textContent = isNaN(t) ? 'Choose a time' : v.status === 'approved' ? (live ? 'Save for ' : 'Remind me: ') + soft(t) : (live ? 'Approve for ' : 'Set reminder: ') + soft(t); };
     const paint = () => { chips.replaceChildren(...[slot(0), slot(1)].map(d => el('button', { type: 'button', 'aria-pressed': String(local(d) === at.value), onclick: () => { at.value = local(d); paint(); } }, soft(d)))); name(); };
+    if (held(v)) {   // it is in Buffer: show what Buffer says, nothing else
+      out.push(el('section', { class: 'card glass' }, v.post_at ? [el('h3', {}, 'Scheduled by Buffer'), el('p', { class: 'when' }, soft(new Date(v.post_at))), el('p', { class: 'dim' }, `The ${v.post_reel ? 'reel' : 'story'} goes out then.${v.post_reel && v.post_story ? ' The story follows a few minutes later.' : ''} To move it, drag it in Buffer. SHAI picks up the new time.`)] : [el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, 'Sending to Buffer. The time appears here when Buffer confirms it, and you get a notification.'))], ext('Open Buffer', 'https://publish.buffer.com')),
+        v.caption && el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), el('p', { class: 'dim pre' }, v.caption), el('p', { class: 'dim' }, 'To change it, cancel first.')), el('section', { class: 'plain' }, ib('back', 'Cancel and take it out of Buffer', act('unschedule', { id: v.id }, 'Taken out of Buffer'), 'quiet'), ...more(v)));
+      return out;
+    }
+    if (via()) {
+      const send = async now => { await api('approve', { id: v.id, now, caption: cap.value, reel: reel.checked, story: story.checked }); toast(now ? 'Posting now' : 'Sent to Buffer. The time comes in a minute.'); await load(true); go('reels', v.id); };
+      out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')), el('section', { class: 'card glass' }, el('h3', {}, 'Post as'), el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), el('p', { class: S.insta.error ? 'warn' : 'dim' }, S.insta.error || 'Buffer picks the time from your posting times there.')));
+      if (v.final) out.push(newVersion(v, cap));
+      out.push(el('section', { class: 'plain' }, ib('send', 'Post now', async b => { if (sure(b, 'Tap again to post now', 'Post now')) await send(true); }, 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, ib('check', 'Approve and send to Buffer', () => send(false), 'go wide')));
+      return out;
+    }
     const save = async t => { await api('approve', { id: v.id, at: t.toISOString(), caption: cap.value, reel: reel.checked, story: story.checked }); toast((live ? 'Scheduled for ' : 'Reminder set for ') + soft(t)); await load(true); go('reels'); };
     const go1 = ib('check', '', () => { const t = new Date(at.value); if (isNaN(t)) throw new Error('Choose a time'); if (t < Date.now() - 6e4) throw new Error('That time has passed. Choose a later one.'); return save(t); }, 'go wide'); at.onchange = paint; paint();
     out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')),
       el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !live && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected, so this only sets a reminder. You post it yourself.'), !live && ib('link', 'Turn on auto-posting', connect, 'wide')));
-    if (v.final) out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide')));
+    if (v.final) out.push(newVersion(v, cap));
     out.push(el('section', { class: 'plain' }, ib('send', live ? 'Post now' : 'Post it myself now', async b => { if (live && !sure(b, 'Tap again to post now', 'Post now')) return; await save(new Date()); }, 'quiet'), v.status === 'approved' && ib('back', 'Cancel schedule', act('unschedule', { id: v.id }, 'Schedule cancelled'), 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, go1));
     return out;
   }
@@ -385,7 +398,7 @@ function detail(v) {
   if (v.status === 'uploading' && up?.job?.id !== v.id) c.append(el('p', {}, 'This upload did not finish. Delete it and upload the video again.'));
   if (v.status === 'manual') c.append(el('p', {}, 'Save the reel, copy the caption, then post both in Instagram.'), el('div', { class: 'row' }, v.save && el('a', { class: 'b', href: v.save }, icon('save'), el('span', {}, 'Save video')), ib('copy', 'Copy caption', () => copy(v.caption, 'Caption'))), ib('check', 'I posted it', act('posted', { id: v.id }, 'Marked as posted'), 'go wide'), btn('Choose another time', act('unschedule', { id: v.id }), 'quiet'));
   if (v.link) c.append(el('a', { class: 'b go wide', href: v.link, target: '_blank', rel: 'noopener' }, 'See it on Instagram'));
-  if (v.status === 'failed') c.append(btn('Try again', act('retry', { id: v.id }, 'Trying again'), 'go wide'), v.post_at ? btn('I posted it myself', act('posted', { id: v.id }, 'Marked as posted'), 'quiet') : '');
+  if (v.status === 'failed') c.append(btn('Try again', act('retry', { id: v.id }, 'Trying again'), 'go wide'), v.post_at || v.buf ? btn('I posted it myself', act('posted', { id: v.id }, 'Marked as posted'), 'quiet') : '');
   if (v.caption && ['posted', 'posting'].includes(v.status)) c.append(ib('copy', 'Copy caption', () => copy(v.caption, 'Caption')));
   if (c.childNodes.length) out.push(c); out.push(el('section', { class: 'plain' }, ...more(v))); return out;
 }
@@ -413,13 +426,13 @@ const SCREEN = {
     const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
     const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
     return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), !auto() && ib('link', 'Turn on auto-posting', connect, 'go wide'), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
-      el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
+      via() ? el('section', { class: 'card glass' }, el('h3', {}, 'Posting times'), el('p', { class: 'dim' }, 'Buffer decides. Set the days and times in Buffer: Channels, shrey.ai.dev, Posting schedule.'), ext('Open Buffer', 'https://publish.buffer.com')) : el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
       el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
 };
 function draw() {
   if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open); if (v) world = of(v); document.body.dataset.world = world;
-  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error]), S.scripts.map(x => [x.done, x.want, x.title, x.text, x.caption, x.note, !!x.prev]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error, x.post_at]), S.scripts.map(x => [x.done, x.want, x.title, x.text, x.caption, x.note, !!x.prev]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
   const n = waiting(world), tabOf = (k, t, i) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(i), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null);
