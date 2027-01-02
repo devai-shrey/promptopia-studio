@@ -49,7 +49,7 @@ async function subscribe() {
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
   today: 'M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', scripts: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 16h6', reels: 'M4 5h16v14H4zM10 9.2v5.6l4.8-2.8z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
-  up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
+  up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1-1', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
 const icon = n => { const e = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); e.append(p); return e; };
 const ib = (n, s, on, c = '') => { const b = btn('', on, c); b.type = 'button'; b.append(icon(n), el('span', {}, s)); return b; };
 function canNotify() { return 'PushManager' in window && 'Notification' in window && (Notification.permission !== 'granted' || !store.get('push')); }
@@ -135,10 +135,11 @@ const choice = (i, t, d, on) => el('button', { type: 'button', class: 'choice', 
 
 // ---------- pieces ----------
 const LABEL = { uploading: 'Uploading', queued: 'In line', working: 'Editing', review: 'Ready for you', approved: 'Scheduled', posting: 'Posting', manual: 'Time to post', posted: 'Posted', failed: 'Stopped' };
+const auto = () => !!S.insta && !S.insta.error, label = v => v.status === 'approved' && !auto() ? 'Reminder set' : LABEL[v.status];   // without Instagram connected SHAI can only remind him
 const BUSY = ['queued', 'working'], NEED = ['review', 'manual', 'failed'];
 const soft = d => { const t = new Date(), k = day(d), hm = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }); const tm = new Date(); tm.setDate(t.getDate() + 1); return (k === day(t) ? 'Today' : k === day(tm) ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hm; };
 const sub = v => v.status === 'approved' ? soft(new Date(v.post_at)) : v.status === 'posted' ? soft(new Date(v.posted_at)) : BUSY.includes(v.status) ? (S.mac || v.status === 'working' ? v.step : 'Waiting for your Mac to be on') : v.status === 'uploading' ? 'Not finished' : v.error || '';
-const pill = v => el('span', { class: 'pill ' + (NEED.includes(v.status) ? v.status === 'failed' ? 'bad' : 'hot' : v.status === 'posted' ? 'vi' : '') }, LABEL[v.status]);
+const pill = v => el('span', { class: 'pill ' + (NEED.includes(v.status) ? v.status === 'failed' ? 'bad' : 'hot' : v.status === 'posted' ? 'vi' : '') }, label(v));
 const STEPS = ['Filmed', 'Editing', 'Your OK', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
 const steps = v => el('ol', { class: 'steps' }, STEPS.map((s, i) => { const n = v.status === 'failed' && v.post_at ? 4 : AT[v.status]; return el('li', { class: i < n ? 'ok' : i === n ? 'now' : '', 'aria-current': i === n && 'step' }, s); }));
 const rich = t => t.split(/\n\s*\n/).map(p => el('p', {}, p.split('**').map((x, i) => i % 2 ? el('b', {}, x) : x)));
@@ -313,6 +314,17 @@ function review(s, f) {
   sheet('Keep this take?', note, el('video', { src: u, controls: true, playsinline: true }), ib('check', 'Use this take', () => add(s, f), 'go wide'), el('div', { class: 'row' }, ib('cam', 'Film again', b => { if (sure(b, 'Tap again', 'Film again')) film(s); }), can && ib('save', 'Save to phone', () => navigator.share({ files: [f] }).catch(() => {}))));
 }
 
+// ---------- Instagram ----------
+const ext = (t, href) => el('a', { class: 'b wide', href, target: '_blank', rel: 'noopener' }, t);
+function connect() {
+  sheet('Connect Instagram', el('p', {}, 'Do this once and approved reels and stories post by themselves. It takes about 10 minutes and is easiest on your Mac.'), el('ol', { class: 'how' },
+    el('li', {}, el('strong', {}, 'Use a public Business account'), el('span', {}, 'In Instagram: Settings, Account type and tools. Stories need Business, not Creator.')),
+    el('li', {}, el('strong', {}, 'Create a Meta app'), el('span', {}, 'Create app, then choose the use case "Manage messaging & content on Instagram".'), ext('Open Meta for Developers', 'https://developers.facebook.com/apps/')),
+    el('li', {}, el('strong', {}, 'Get the token'), el('span', {}, 'Open the use case, then "API setup with Instagram login". Tap "Add all required permissions" and make sure instagram_business_content_publish is in the list. Then add your account, tap Generate token and copy it.')),
+    el('li', {}, el('strong', {}, 'Save it in Supabase'), el('span', {}, 'Name: INSTAGRAM_TOKEN. Value: paste the token. Never send the token to anyone or paste it in a chat.'), ib('copy', 'Copy the name', () => copy('INSTAGRAM_TOKEN', 'Name'), 'wide'), ext('Open Supabase secrets', 'https://supabase.com/dashboard/project/nfnsbgjemhpnasnzsawn/functions/secrets')),
+    el('li', {}, el('strong', {}, 'Check'), el('span', {}, 'SHAI shows your account name when it works.'), ib('check', 'Check connection', async () => { await load(true); if (auto()) { shut?.(); toast('Connected to @' + S.insta.name); } else throw new Error(S.insta?.error || 'Not connected yet'); }, 'go wide'))));
+}
+
 // ---------- one reel ----------
 function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
@@ -325,7 +337,7 @@ function fix(v) {   // say what is wrong; Claude changes only that
     ib('send', 'Send to Claude', async () => { if (!t.value.trim()) return t.focus(); const c = $('cap'); await api('change', { id: v.id, text: t.value, ...(c ? { caption: c.value } : {}) }); toast(busy ? 'Saved. Claude does it right after this version.' : 'Sent. You will be notified when it is ready.'); await load(true); if (!busy) go('reels'); }, 'wide'), busy && el('p', { class: 'dim' }, 'You can write this while the edit is running.'));
 }
 function detail(v) {
-  const auto = S.insta && !S.insta.error, out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)], s = S.scripts.find(x => x.n === v.script_n);
+  const live = auto(), out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)], s = S.scripts.find(x => x.n === v.script_n);
   if (v.error) out.push(el('p', { class: 'warn' }, v.error));
   const done = v.url && !BUSY.includes(v.status);
   if (done && v.rawUrl) { const box = el('div'), show = k => box.replaceChildren(tabs([['edit', 'Edited reel'], ['raw', 'Raw video']], k, show), el('video', { src: k === 'raw' ? v.rawUrl : v.url, poster: k === 'raw' ? null : v.img, controls: true, playsinline: true, preload: 'metadata' })); box.className = 'two'; show('edit'); out.push(box); }
@@ -333,14 +345,14 @@ function detail(v) {
   if (!v.final && ['queued', 'working', 'review', 'approved', 'manual'].includes(v.status)) out.push(fix(v));
   if (['review', 'approved'].includes(v.status)) {
     const cap = el('textarea', { id: 'cap', rows: 9, value: v.caption, maxlength: 2200 }), at = el('input', { type: 'datetime-local', value: local(v.post_at ? new Date(v.post_at) : slot()), 'aria-label': 'Date and time' }), reel = el('input', { type: 'checkbox', checked: v.post_reel }), story = el('input', { type: 'checkbox', checked: v.post_story });
-    const chips = el('div', { class: 'chips' }), name = () => { const t = new Date(at.value); go1.querySelector('span').textContent = isNaN(t) ? 'Choose a time' : v.status === 'approved' ? 'Save for ' + soft(t) : 'Approve for ' + soft(t); };
+    const chips = el('div', { class: 'chips' }), name = () => { const t = new Date(at.value); go1.querySelector('span').textContent = isNaN(t) ? 'Choose a time' : v.status === 'approved' ? (live ? 'Save for ' : 'Remind me: ') + soft(t) : (live ? 'Approve for ' : 'Set reminder: ') + soft(t); };
     const paint = () => { chips.replaceChildren(...[slot(0), slot(1)].map(d => el('button', { type: 'button', 'aria-pressed': String(local(d) === at.value), onclick: () => { at.value = local(d); paint(); } }, soft(d)))); name(); };
-    const save = async t => { await api('approve', { id: v.id, at: t.toISOString(), caption: cap.value, reel: reel.checked, story: story.checked }); toast('Scheduled for ' + soft(t)); await load(true); go('reels'); };
+    const save = async t => { await api('approve', { id: v.id, at: t.toISOString(), caption: cap.value, reel: reel.checked, story: story.checked }); toast((live ? 'Scheduled for ' : 'Reminder set for ') + soft(t)); await load(true); go('reels'); };
     const go1 = ib('check', '', () => { const t = new Date(at.value); if (isNaN(t)) throw new Error('Choose a time'); if (t < Date.now() - 6e4) throw new Error('That time has passed. Choose a later one.'); return save(t); }, 'go wide'); at.onchange = paint; paint();
     out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')),
-      el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !auto && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected yet, so you will get a reminder and post it yourself.')));
+      el('section', { class: 'card glass' }, el('h3', {}, 'When to post'), chips, at, el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), !live && el('p', { class: 'dim' }, S.insta?.error || 'Instagram is not connected, so this only sets a reminder. You post it yourself.'), !live && ib('link', 'Connect Instagram', connect, 'wide')));
     if (v.final) out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide')));
-    out.push(el('section', { class: 'plain' }, ib('send', auto ? 'Post now' : 'Post it myself now', async b => { if (auto && !sure(b, 'Tap again to post now', 'Post now')) return; await save(new Date()); }, 'quiet'), v.status === 'approved' && ib('back', 'Cancel schedule', act('unschedule', { id: v.id }, 'Schedule cancelled'), 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, go1));
+    out.push(el('section', { class: 'plain' }, ib('send', live ? 'Post now' : 'Post it myself now', async b => { if (live && !sure(b, 'Tap again to post now', 'Post now')) return; await save(new Date()); }, 'quiet'), v.status === 'approved' && ib('back', 'Cancel schedule', act('unschedule', { id: v.id }, 'Schedule cancelled'), 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, go1));
     return out;
   }
   const c = el('section', { class: 'card glass' });
@@ -358,9 +370,9 @@ const more = v => [v.save && !BUSY.includes(v.status) && v.status !== 'manual' &
 const mine = a => a.filter(x => of(x) === world), current = (k = day(new Date())) => mine(S.scripts).find(x => x.date === k);
 const SCREEN = {
   today() {
-    const now = day(new Date()), k = sel || now, s = current(k), out = [...masthead(), setup(), days()];
+    const now = day(new Date()), k = sel || now, s = current(k), out = [...masthead(), setup(), !auto() && el('button', { type: 'button', class: 'choice', style: 'margin-bottom:14px', onclick: connect }, el('span', { class: 'ico' }, icon('link')), el('span', {}, el('strong', {}, 'Auto-posting is off'), el('span', { class: 'dim' }, 'Connect Instagram so reels post by themselves'))), days()];
     if (k !== now) {   // another day: what was filmed, posted or is scheduled
-      const vs = onDay(k), name = date(k); out.push(el('h1', { class: 'gap' }, name), ...vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${LABEL[v.status]}, ${sub(v)}`, () => go('reels', v.id))));
+      const vs = onDay(k), name = date(k); out.push(el('h1', { class: 'gap' }, name), ...vs.map(v => choice('reels', v.title, `${WORLD[of(v)].name}. ${label(v)}, ${sub(v)}`, () => go('reels', v.id))));
       if (s?.text) out.push(script(s)); else if (!vs.length || k < now) out.push(el('p', { class: 'empty' }, k > now ? `${WORLD[world].name}'s script is made on the day itself, so it is fresh.` : `No ${WORLD[world].name} script on this day.`)); return out;
     }
     const vs = mine(S.videos), need = vs.filter(v => NEED.includes(v.status)), busy = vs.filter(v => BUSY.includes(v.status) || v.status === 'posting');
@@ -375,7 +387,7 @@ const SCREEN = {
   settings() {
     const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
     const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
-    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
+    return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), !auto() && ib('link', 'Connect Instagram', connect, 'go wide'), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
       el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
       el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
