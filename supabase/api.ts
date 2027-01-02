@@ -51,6 +51,19 @@ async function notify(title: string, body: string, id = "") {
   return sent;
 }
 
+// ---------- the team: what each agent is doing, shown live in the app ----------
+const AGENTS = ["analyst", "strategist", "researcher", "writer", "critic", "editor", "checker", "designer", "publisher"];
+async function crew(agent: string, x: Row) {   // never stops the work itself
+  try {
+    if (!AGENTS.includes(agent)) return; const ref = str(x.ref, 60), say = str(x.say, 400), end = ["done", "failed"].includes(x.status) ? x.status : null;
+    const o = ok(await db.from("runs").select().eq("agent", agent).eq("status", "working").order("id", { ascending: false }).limit(5)) as Row[], r = o.find((a) => a.ref === ref);
+    for (const a of o) if (a !== r && (agent !== "publisher" || Date.now() - Date.parse(a.at) > 36e5)) await db.from("runs").update({ status: "done", ended_at: now() }).eq("id", a.id);
+    const line = say ? [{ t: now(), say }] : [], u: Row = { ...(end ? { status: end, ended_at: now() } : {}), ...(x.out ? { out: x.out } : {}) };
+    if (r) ok(await db.from("runs").update({ ...u, log: [...r.log, ...(r.log.at(-1)?.say === say ? [] : line)].slice(-30) }).eq("id", r.id));
+    else ok(await db.from("runs").insert({ agent, ref, title: str(x.title, 90), brand: x.brand === "dxb" ? "dxb" : "pro", log: line, ...u }));
+  } catch (e) { console.error("crew", String(e)); }
+}
+
 // ---------- Instagram ----------
 async function token() {
   const env = Deno.env.get("INSTAGRAM_TOKEN")?.trim(); if (!env) return null;
@@ -115,6 +128,7 @@ const Q = {
   asset: "query A($o: OrganizationId!, $i: [AssetId!]!) { assets(input: { organizationId: $o, ids: $i }) { edges { node { id status } } } }",
   create: "mutation P($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status dueAt } } ... on MutationError { message } } }",
   post: "query S($id: PostId!) { post(input: { id: $id }) { id status dueAt externalLink error { message } } }",
+  stats: "query M($o: OrganizationId!, $c: [ChannelId!]!) { posts(first: 50, input: { organizationId: $o, filter: { status: [sent], channelIds: $c }, sort: [{ field: dueAt, direction: desc }] }) { edges { node { id text sentAt externalLink metricsUpdatedAt metrics { type value } } } } }",
   drop: "mutation D($id: PostId!) { deletePost(input: { id: $id }) { __typename ... on VoidMutationError { message } } }",
 };
 async function channel() {   // looked up once, then once a day, because Buffer counts requests
@@ -160,13 +174,14 @@ async function viaBuffer(v: Row) {
         await put();
       }
       if (!fresh) return;
+      await crew("publisher", { ref: v.id, title: v.title, brand: v.brand, say: `Buffer confirmed it: ${clock(due)}`, status: "done" });
       await notify(moved ? "Buffer changed the time" : "Buffer scheduled your reel", `${v.title}: ${clock(due)}`, v.id);
     };
     if (!s.p) {
       if (!live && c.paused) throw new Error("The queue is paused in Buffer. Open Buffer and resume it.");
       const unsure = new Error(`Buffer did not confirm the ${k}. Look in Buffer and on Instagram first. Tap Try again only if it is not there.`);   // never post twice
       if (s.asked) throw unsure; s.asked = true; await put();
-      const d = (await gql(Q.create, { input: post(k, live ? "shareNow" : "addToQueue") }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await put(); throw e; })).createPost;
+      const d = (await gql(Q.create, { input: post(k, live ? "shareNow" : g.at ? "customScheduled" : "addToQueue", live ? undefined : g.at && new Date(Math.max(Date.parse(g.at), Date.now() + 3e5)).toISOString()) }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await put(); throw e; })).createPost;
       if (!d.post) { delete s.asked; await put(); throw new Error(`Buffer, ${k}: ` + str(d.message, 300)); }
       s.p = d.post.id; s.t = g.seen = Date.now(); await put(live ? { status: "posting", step: `Posting the ${k}` } : {}); await timed(d.post.dueAt); return;
     }
@@ -180,7 +195,7 @@ async function viaBuffer(v: Row) {
     if (Date.now() - (live ? s.t : Date.parse(g.due ?? now())) > 30 * 6e4) throw new Error(`The ${k} is stuck in Buffer. Open Buffer to see it.`);
     return;
   }
-  await move(v.id, ["posting", "approved"], { status: "posted", step: "Posted", error: null, ig: g, posted_at: now() }); await notify("Posted to Instagram", v.title, v.id);
+  await move(v.id, ["posting", "approved"], { status: "posted", step: "Posted", error: null, ig: g, posted_at: now() }); await crew("publisher", { ref: v.id, title: v.title, brand: v.brand, say: "Posted on Instagram" + (kinds.length > 1 ? ", reel and story" : ""), status: "done" }); await notify("Posted to Instagram", v.title, v.id);
 }
 async function release(v: Row) {   // take a waiting reel out of Buffer before it is changed, cancelled or deleted here
   const g = v.ig; if (g?.by !== "buffer") return; const ks = [g.reel, g.story].filter(Boolean) as Row[];
@@ -189,6 +204,32 @@ async function release(v: Row) {   // take a waiting reel out of Buffer before i
     try { const d = (await gql(Q.drop, { id: s.p })).deletePost; if (d.message) throw new Error(d.message); } catch (e) { if ((e as Error).message !== "gone") throw new Bad("Buffer did not let go of the reel. Try again, or delete it in Buffer."); } }
 }
 const connected = async () => !!bkey() || !!(await token());
+
+// ---------- analyst: how each posted reel is doing, straight from Buffer ----------
+async function analyse() {
+  const t = Date.now(), last = (await get("analyst_at")) ?? 0; if (t - last < 6 * 36e5) return; await set("analyst_at", t);
+  const ref = "day " + today(), tell = (say: string, status?: string, out?: Row) => crew("analyst", { ref, title: "Reel results", say, status, out });
+  await tell("Reading the results of your reels in Buffer");
+  try {
+    const c = await channel(), vs = ok(await db.from("videos").select("id,title,brand,ig").order("created_at", { ascending: false }).limit(300)) as Row[], posts = ((await gql(Q.stats, { o: c.org, c: [c.id] })).posts.edges as Row[]).map((e) => e.node);
+    const stories = new Set(vs.map((v) => v.ig?.story?.p).filter(Boolean)); let n = 0, views = 0;
+    for (const p of posts) {
+      const v = vs.find((x) => x.ig?.reel?.p === p.id); if (stories.has(p.id) || !v && !p.text) continue;
+      const m = Object.fromEntries((p.metrics ?? []).filter((x: Row) => typeof x.value === "number").map((x: Row) => [x.type, x.value])); if (Object.keys(m).length) n++; views += m.views ?? 0;
+      ok(await db.from("stats").upsert({ id: p.id, video_id: v?.id ?? null, brand: v?.brand ?? (/dxb|applications?\b|job (hunt|search)|landing dubai/i.test(p.text) ? "dxb" : /promptopia|\bAI\b|chatgpt/i.test(p.text) ? "pro" : "old"), title: v?.title ?? str(p.text.split("\n")[0], 90), caption: str(p.text, 600), posted_at: p.sentAt, link: p.externalLink, m, updated_at: now() }));
+    }
+    await tell(n ? `${n} ${n === 1 ? "reel has" : "reels have"} numbers now, ${views} views in all` : posts.length ? "No numbers yet. Buffer adds them about a day after posting" : "Nothing posted through Buffer yet", "done");
+  } catch (e) { await tell("Could not read the results: " + (e as Error).message, "failed"); }
+}
+// a free time for a reel: the strategist's choice, moved only if it is past, at night or too close to another reel
+const clockIST = (iso: string) => new Date(Date.parse(iso) + 5.5 * 36e5);
+async function goodTime(v: Row, at: unknown) {
+  const s = await get("strategy"), hm = /^([01]\d|2[0-3]):[0-5]\d$/.test(s?.[v.brand]?.time ?? "") ? s[v.brand].time : v.brand === "dxb" ? "20:30" : "18:30", min = Date.now() + 15 * 6e4;
+  let t = Date.parse(String(at ?? "")); if (isNaN(t) || t < min || t > Date.now() + 36 * 36e5) { t = Date.parse(`${today()}T${hm}:00+05:30`); if (t < min) t += 864e5; }
+  const busy = (ok(await db.from("videos").select("id,post_at,ig").eq("status", "approved").neq("id", v.id)) as Row[]).map((x) => Date.parse(x.post_at ?? x.ig?.at ?? "")).filter((x) => !isNaN(x));
+  for (let i = 0; i < 200; i++, t += 30 * 6e4) { const h = clockIST(new Date(t).toISOString()).getUTCHours(); if (h >= 7 && h < 23 && !busy.some((b) => Math.abs(b - t) < 2.5 * 36e5)) break; }
+  return new Date(t).toISOString();
+}
 
 async function tick() {
   const on = await connected();
@@ -200,9 +241,11 @@ async function tick() {
     let c = db.from("videos").update({ tick_at: now() }).eq("id", v.id).eq("status", v.status); c = v.tick_at ? c.eq("tick_at", v.tick_at) : c.is("tick_at", null);
     if (v.tick_at && Date.now() - Date.parse(v.tick_at) < 45e3 || !(ok(await c.select("id")) as Row[]).length) continue;
     try { await (bkey() ? viaBuffer(v) : publish(v)); }
-    catch (e) { const m = (e as Error).message; await db.from("videos").update({ status: "failed", step: "Posting stopped", error: m, updated_at: now() }).eq("id", v.id); await notify("Posting stopped", `${v.title}: ${m}`.slice(0, 180), v.id); }
+    catch (e) { const m = (e as Error).message; await db.from("videos").update({ status: "failed", step: "Posting stopped", error: m, updated_at: now() }).eq("id", v.id); await crew("publisher", { ref: v.id, title: v.title, brand: v.brand, say: m, status: "failed" }); await notify("Posting stopped", `${v.title}: ${m}`.slice(0, 180), v.id); }
   }
+  if (bkey()) await analyse();
   if (new Date().getMinutes() === 7) {
+    await db.from("runs").delete().lt("at", new Date(Date.now() - 30 * 864e5).toISOString());
     if (!bkey() && on) await freshen();
     // the full-quality reel stays on the Mac; the online copy goes 7 days after posting, to stay inside the free storage
     for (const v of ok(await db.from("videos").select("id,preview,raw").eq("status", "posted").not("preview", "is", null).lt("posted_at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(20)) as Row[]) { await media.remove([v.preview, v.raw?.view].filter(Boolean)); await db.from("videos").update({ preview: null, raw: { ...v.raw, view: null } }).eq("id", v.id); }
@@ -219,11 +262,18 @@ const caption = (x: unknown) => {
 };
 const parts = (id: string, n: number) => Array.from({ length: n }, (_, i) => `raw/${id}/${String(i).padStart(3, "0")}`);
 const clearRaw = async (v: Row) => { if (v.raw?.n && !v.raw.gone) { await media.remove(parts(v.id, v.raw.n)); await db.from("videos").update({ raw: { ...v.raw, gone: true } }).eq("id", v.id); } };
+async function morning() {   // once a day the strategist thinks first; the scripts follow its plan
+  if (hour() < 4 || (await get("strategy"))?.date === today()) return null;
+  const t = (await get("strategy_try")) ?? {}, n = t.date === today() ? t.n : 0; if (n >= 3 || n && Date.now() - t.at < 15 * 6e4) return null;
+  await set("strategy_try", { date: today(), n: n + 1, at: Date.now() });
+  const [stats, scripts, old] = await Promise.all([db.from("stats").select("brand,title,posted_at,m,caption").order("posted_at", { ascending: false }).limit(50).then(ok), db.from("scripts").select("brand,date,title,text,done").lt("n", OLD).neq("text", "").order("date", { ascending: false }).limit(16).then(ok), get("strategy")]);
+  return { date: today(), stats, scripts: (scripts as Row[]).map((s) => ({ ...s, text: s.text.split("\n")[0] })), last: old ? { date: old.date, summary: old.summary, learned: old.learned, test: old.test, pro: old.pro, dxb: old.dxb } : null };
+}
+const thinking = async () => { const s = await get("strategy"), t = await get("strategy_try"); return s?.date !== today() && !(t?.date === today() && t.n >= 3 && Date.now() - t.at > 15 * 6e4); };   // wait for the plan, but not forever
 async function plan(brand: string, facts: string, own: Row = null) {
-  if (!own && brand === "dxb" && facts.length < 12) throw new Bad("Paste today's Muse summary first");
   const date = today(), s = ok(await db.from("scripts").select("n,done").eq("brand", brand).eq("date", date).lt("n", OLD).maybeSingle()) as Row;
   if (s?.done) throw new Bad("Today's script is already filmed. The next one comes tomorrow.");
-  const u: Row = { title: "Today's script", text: "", caption: "", note: "", ask: "", src: [], redo: null, prev: null, facts, want: "queued", want_at: null, ...own };
+  const u: Row = { title: "Today's script", text: "", caption: "", note: "", ask: "", src: [], redo: null, prev: null, facts, want: "queued", want_at: null, tries: 0, ...own };
   if (s) { ok(await db.from("scripts").update(u).eq("n", s.n)); return; }
   const l = ok(await db.from("scripts").select("n").eq("brand", brand).lt("n", OLD).order("n", { ascending: false }).limit(1)) as Row[];
   ok(await db.from("scripts").insert({ ...u, n: (l[0]?.n ?? (brand === "dxb" ? 1000 : 0)) + 1, date, brand }));
@@ -234,8 +284,10 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     const [scripts, videos, seen, time, k, dxb] = await Promise.all([db.from("scripts").select().lt("n", OLD).order("n", { ascending: false }).limit(200).then(ok), db.from("videos").select().order("created_at", { ascending: false }).limit(120).then(ok), get("mac_seen"), get("post_time"), vapid(), get("post_time_dxb")]);
     let insta: Row = null; try { if (bkey()) insta = { name: (await channel()).name, via: "Buffer" }; else { const a = await account(); insta = a && { name: a.name, type: a.type }; } } catch (e) { insta = { error: (e as Error).message, ...(bkey() ? { via: "Buffer" } : {}) }; }
     const vs = await Promise.all((videos as Row[]).map(async ({ raw, ig, tick_at: _t, ...v }) => ({ ...v, size: raw?.size, final: !!raw?.final, buf: ig?.by === "buffer", next: raw?.next ?? null, rawUrl: await link(raw?.view ?? null, 21600), url: ["review", "approved", "posting", "manual", "posted", "failed"].includes(v.status) ? await link(v.preview, 21600) : null, save: await link(v.status === "uploading" ? null : v.preview, 21600, `${v.title.replace(/[^\w -]+/g, "").trim() || "reel"}.mp4`), img: await link(v.thumb, 21600), link: ig?.link, preview: undefined, thumb: undefined })));
-    return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey };
+    return { scripts, videos: vs, mac: seen && Date.now() - seen < 9e4, time, times: { pro: time, dxb: dxb ?? "20:30" }, insta, vapid: k.publicKey,
+      autopilot: (await get("autopilot")) !== false, strategy: (await get("strategy")) ?? null, runs: ok(await db.from("runs").select().order("id", { ascending: false }).limit(140)), stats: ok(await db.from("stats").select("id,brand,title,video_id,posted_at,link,m,updated_at").order("posted_at", { ascending: false }).limit(60)) };
   },
+  async autopilot(b) { await set("autopilot", !!b.on); return {}; },
   async done(b) { ok(await db.from("scripts").update({ done: !!b.done, done_at: b.done ? now() : null }).eq("n", Number(b.n))); return {}; },
   async script(b) {   // his own edit of the words or the title
     const t = str(b.text, 4000), u: Row = { text: t, want: null, redo: null }; if (b.title != null) { u.title = str(b.title, 80); if (!u.title) throw new Bad("Give it a title"); } ok(await db.from("scripts").update(u).eq("n", Number(b.n))); return {};
@@ -249,7 +301,8 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     const s = ok(await db.from("scripts").select().eq("n", Number(b.n)).maybeSingle()) as Row; if (!s?.prev) throw new Bad("There is no earlier version"); if (s.want === "queued" || s.want === "writing") throw new Bad("Wait until Claude is done");
     const { title, text, caption } = s; ok(await db.from("scripts").update({ ...s.prev, prev: { title, text, caption } }).eq("n", s.n)); return {};
   },
-  async daily(b) {    // today's script: PROMPTOPIA from the web (or his own topic), DXB LAB from the Muse summary he pastes
+  async daily(b) { if (b.brand === "dxb" && !b.text && str(b.facts, 12000).length < 12 && !b.web) throw new Bad("Paste today's Muse summary first");
+    // today's script: PROMPTOPIA from the web (or his own topic), DXB LAB from the Muse summary he pastes
     await plan(b.brand === "dxb" ? "dxb" : "pro", str(b.facts, 12000), b.text ? { text: str(b.text, 4000), title: str(b.title, 60) || "Today's script", caption: caption(b.caption), want: null } : null); return {};
   },
   async caption(b) { const c = caption(b.caption); ok(await db.from("scripts").update({ caption: c }).eq("n", Number(b.n))); return {}; },
@@ -286,7 +339,9 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     const cap = caption(b.caption);
     if (buf) {
       if (v.status === "approved") await release(v);
-      await move(v.id, ["review", "approved", "manual"], { status: "approved", step: b.now ? "Posting now" : "Sending to Buffer", post_at: null, tick_at: null, caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: { by: "buffer", ...(b.now ? { now: true } : {}) } }); return {};
+      const t = b.now ? null : await goodTime(v, b.at ?? v.team?.at);
+      await move(v.id, ["review", "approved", "manual"], { status: "approved", step: b.now ? "Posting now" : "Sending to Buffer", post_at: null, tick_at: null, caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: { by: "buffer", ...(b.now ? { now: true } : { at: t }) } });
+      await crew("publisher", { ref: v.id, title: v.title, brand: v.brand, say: t ? `Sending it to Buffer for ${clock(t)}` : "Posting it now" }); return {};
     }
     await move(v.id, ["review", "approved", "manual"], { status: "approved", step: "Scheduled", post_at: at.toISOString(), caption: cap, post_reel: !!b.reel, post_story: !!b.story, ig: null }); return {};
   },
@@ -312,20 +367,30 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
     await set("mac_seen", Date.now()); const have = new Set<string>((b.have ?? []).map(String));
     const rows = ok(await db.from("videos").select("*, scripts(text)").in("status", ["queued", "working"]).order("created_at").limit(50)) as Row[];
     const v = rows.find((r) => r.status === "queued" || !have.has(r.id)); if (!v) {
-      if (b.v !== 3) return {};
-      if (hour() >= 6 && !(ok(await db.from("scripts").select("n").eq("brand", "pro").eq("date", today()).lt("n", OLD)) as Row[]).length) await plan("pro", "");   // every morning
+      if (!(b.v >= 3)) return {}; const team = b.v >= 4;
+      if (team) { const p = await morning(); if (p) return { plan: p }; }
+      if (!team && hour() >= 6 && !(ok(await db.from("scripts").select("n").eq("brand", "pro").eq("date", today()).lt("n", OLD)) as Row[]).length) await plan("pro", "");   // every morning
+      if (team && hour() >= 5 && !(await thinking())) for (const w of ["pro", "dxb"]) if (!(ok(await db.from("scripts").select("n").eq("brand", w).eq("date", today()).lt("n", OLD)) as Row[]).length) await plan(w, "");   // DXB LAB without a Muse summary starts from what he already told
       // one script at a time; picked up again if the Mac stopped halfway for 15 minutes
-      const l = ok(await db.from("scripts").select().not("want", "is", null).order("n")) as Row[], w = l.find((x) => x.want === "queued" || x.want === "writing" && Date.now() - Date.parse(x.want_at) > 9e5); if (!w || l.some((x) => x !== w && x.want === "writing" && Date.now() - Date.parse(x.want_at) < 9e5)) return {};
+      const l = ok(await db.from("scripts").select().not("want", "is", null).order("n")) as Row[], w = l.find((x) => x.want === "queued" && (!x.want_at || Date.parse(x.want_at) < Date.now()) || x.want === "writing" && Date.now() - Date.parse(x.want_at) > 9e5); if (!w || l.some((x) => x !== w && x.want === "writing" && Date.now() - Date.parse(x.want_at) < 9e5)) return {};
       ok(await db.from("scripts").update({ want: "writing", want_at: now() }).eq("n", w.n)); const recent = ok(await db.from("scripts").select("title,text,date").eq("brand", w.brand).lt("n", OLD).neq("n", w.n).neq("text", "").order("date", { ascending: false }).limit(20)) as Row[];
-      return { write: { n: w.n, brand: w.brand, facts: w.facts, date: today(), recent, redo: w.redo ? { ...w.redo, title: w.title, text: w.text, caption: w.caption } : null } };
+      return { write: { n: w.n, brand: w.brand, facts: w.facts, date: today(), recent, title: w.title, strategy: (await get("strategy"))?.[w.brand] ?? null, past: w.brand === "dxb" ? ok(await db.from("scripts").select("date,facts").eq("brand", "dxb").lt("n", OLD).neq("n", w.n).neq("facts", "").order("date", { ascending: false }).limit(10)) : [], redo: w.redo ? { ...w.redo, title: w.title, text: w.text, caption: w.caption } : null } };
     }
     const known = have.has(v.id); if (!known && v.raw.gone) { await move(v.id, ["queued", "working"], { status: "failed", step: "Stopped", error: "This Mac no longer has the original clip. Upload it again." }); return {}; }
     await move(v.id, ["queued", "working"], { status: "working", step: known ? "Starting" : "Downloading to your Mac" });
     return { id: v.id, title: v.title, notes: v.notes, lang: v.lang, brand: v.brand, script: v.scripts?.text ?? "", feedback: v.feedback, caption: v.caption, name: v.raw.name, size: v.raw.size, urls: known ? [] : await Promise.all(parts(v.id, v.raw.n).map((p) => link(p, 7200))) };
   },
+  async crew(b) { await set("mac_seen", Date.now()); await crew(String(b.agent), b); return {}; },
+  async strategy(b) { const s = await get("strategy"); return { plan: s?.[b.brand === "dxb" ? "dxb" : "pro"] ?? null, summary: s?.summary ?? "", taken: (ok(await db.from("videos").select("title,post_at").eq("status", "approved").not("post_at", "is", null)) as Row[]).map((x) => `${x.title}: ${clock(x.post_at)}`) }; },
+  async planned(b) {   // the strategist's plan for the day, cleaned before anyone uses it
+    const one = (x: Row) => ({ topic: str(x?.topic, 400), hook: str(x?.hook, 400), shape: str(x?.shape, 400), caption: str(x?.caption, 400), ask: str(x?.ask, 200), why: str(x?.why, 400), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(x?.time ?? "") ? x.time : "", tags: (Array.isArray(x?.tags) ? x.tags : []).map((t: unknown) => str(t, 40)).filter((t: string) => /^#[\p{L}\p{N}_]+$/u.test(t)).slice(0, 5) });
+    const src = (Array.isArray(b.sources) ? b.sources : []).filter((x: Row) => /^https:\/\/[^\s"<>]+$/.test(x?.url ?? "")).slice(0, 5).map((x: Row) => ({ title: str(x.title, 120), url: str(x.url, 500) }));
+    await set("strategy", { date: today(), at: now(), summary: str(b.summary, 600), learned: (Array.isArray(b.learned) ? b.learned : []).slice(0, 5).map((x: unknown) => str(x, 240)), test: str(b.test, 300), pro: one(b.pro), dxb: one(b.dxb), sources: src }); return {};
+  },
   async written(b) {
     const s = ok(await db.from("scripts").select().eq("n", Number(b.n)).maybeSingle()) as Row; if (!s || s.want !== "writing") return {};   // he edited it himself meanwhile
     const tell = (t: string, m: string) => s.n < OLD ? notify(t, m, "s" + s.n) : null;
+    if (b.error && !s.redo && s.tries < 2) { ok(await db.from("scripts").update({ want: "queued", want_at: new Date(Date.now() + 15 * 6e4).toISOString(), tries: s.tries + 1 }).eq("n", s.n)); return {}; }   // tries again by itself in 15 minutes
     if (b.error) { ok(await db.from("scripts").update({ want: s.redo ? null : "failed", redo: null, note: str(b.error, 200) }).eq("n", s.n)); await tell("Today's script is not written", str(b.error, 120)); return {}; }
     if (s.redo) {
       const prev = { title: s.title, text: s.text, caption: s.caption }, cap = str(b.caption, 2200), u: Row = s.redo.part === "caption" ? { caption: cap } : { title: str(b.title, 60) || s.title, text: str(b.text, 4000), caption: cap };
@@ -339,9 +404,13 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async put(b) { const v = await video(b.id), n = v.version + 1, f = async (p: string) => ({ path: p, url: await upUrl(p) }); return { video: await f(`out/${v.id}/v${n}.mp4`), thumb: await f(`out/${v.id}/v${n}.jpg`) }; },
   async ready(b) {
     const v = await video(b.id), n = v.version + 1, old = [v.preview, v.thumb].filter(Boolean);
-    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, cover_ms: Number.isInteger(b.cover) && b.cover > 0 && b.cover < 6e5 ? b.cover : null, caption: cap || v.caption, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
+    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, cover_ms: Number.isInteger(b.cover) && b.cover > 0 && b.cover < 6e5 ? b.cover : null, caption: cap || v.caption, team: b.team && typeof b.team === "object" ? { ok: !!b.team.ok, issues: (b.team.issues ?? []).slice(0, 6).map((x: unknown) => str(x, 240)), why: str(b.team.why, 400), at: str(b.team.at, 40) } : null, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
     if (old.length) await media.remove(old);
     if (v.raw.next) { ok(await db.from("videos").update({ status: "queued", step: "Applying your note", feedback: v.raw.next, raw: { ...v.raw, next: null } }).eq("id", v.id)); return {}; }
+    if (b.team && bkey() && (await get("autopilot")) !== false) {   // autopilot: a reel that passed every check goes out without him
+      if (b.team.ok) try { await act.approve({ id: v.id, caption: cap || v.caption, reel: v.post_reel, story: v.post_story, at: b.team.at }); return {}; } catch (e) { console.error("autopilot", String(e)); }
+      else { await notify("A reel needs your eyes", `${v.title}: ${str(b.team.issues?.[0] ?? "the checker was not sure", 120)}`, v.id); return {}; }
+    }
     await notify("Your reel is ready", `${v.title === NEW && b.title ? str(b.title, 60) : v.title}. Tap to approve or change it.`, v.id); return {};
   },
   async fail(b) { const v = await move((await video(b.id)).id, ["working"], { status: "failed", step: "Editing stopped", error: str(b.error, 500) }); await notify("Editing stopped", `${v.title}: ${str(b.error, 120)}`, v.id); return {}; },

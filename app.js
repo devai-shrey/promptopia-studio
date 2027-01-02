@@ -48,7 +48,7 @@ async function subscribe() {
 }
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
-  today: 'M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', scripts: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 16h6', reels: 'M4 5h16v14H4zM10 9.2v5.6l4.8-2.8z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
+  team: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.500a3.300 3.300 0 0 1 0 6.200M18 14.400c2.100.8 3.500 2.800 3.500 5.600', today: 'M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5 6.8 15M17.2 9l2.6-1.5M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', scripts: 'M7 3h7l5 5v13H7zM14 3v5h5M10 12h6M10 16h6', reels: 'M4 5h16v14H4zM10 9.2v5.6l4.8-2.8z', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
   redo: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', up: 'M12 16V4M7 9l5-5 5 5M4 20h16', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', back: 'M15 5l-7 7 7 7', check: 'M5 12.5l4.5 4.5L19 7.5', bell: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4', edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', save: 'M12 4v12M7 11l5 5 5-5M4 20h16', send: 'M4 12l16-8-6 16-3-7z', plus: 'M12 5v14M5 12h14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9c-.6.5-.8 1-.8 2.1H9.300c0-1.100-.2-1.600-.8-2.100A6 6 0 0 1 12 3z', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', x: 'M6 6l12 12M18 6L6 18', chat: 'M4 5h16v11H10l-5 4v-4H4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13 20h7', mac: 'M5 5h14v10H5zM2 19h20', mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1-1', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' };
 const icon = n => { const e = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); e.append(p); return e; };
 const ib = (n, s, on, c = '') => { const b = btn('', on, c); b.type = 'button'; b.append(icon(n), el('span', {}, s)); return b; };
@@ -140,7 +140,7 @@ const BUSY = ['queued', 'working'], NEED = ['review', 'manual', 'failed'];
 const soft = d => { const t = new Date(), k = day(d), hm = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }); const tm = new Date(); tm.setDate(t.getDate() + 1); return (k === day(t) ? 'Today' : k === day(tm) ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + hm; };
 const sub = v => held(v) && !v.post_at ? 'Waiting for the time from Buffer' : v.status === 'approved' ? soft(new Date(v.post_at)) : v.status === 'posted' ? soft(new Date(v.posted_at)) : BUSY.includes(v.status) ? (S.mac || v.status === 'working' ? v.step : 'Waiting for your Mac to be on') : v.status === 'uploading' ? 'Not finished' : v.error || '';
 const pill = v => el('span', { class: 'pill ' + (NEED.includes(v.status) ? v.status === 'failed' ? 'bad' : 'hot' : v.status === 'posted' ? 'vi' : '') }, label(v));
-const STEPS = ['Filmed', 'Editing', 'Your OK', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
+const STEPS = ['Filmed', 'Editing', 'Checked', 'Scheduled', 'Posted'], AT = { uploading: 0, queued: 1, working: 1, review: 2, failed: 1, approved: 3, manual: 4, posting: 4, posted: 5 };
 const steps = v => el('ol', { class: 'steps' }, STEPS.map((s, i) => { const n = v.status === 'failed' && (v.post_at || v.buf) ? 4 : held(v) && v.post_at ? 4 : AT[v.status]; if (s === 'Scheduled' && held(v) && !v.post_at) s = 'Sending'; return el('li', { class: i < n ? 'ok' : i === n ? 'now' : '', 'aria-current': i === n && 'step' }, s); }));
 const rich = t => t.split(/\n\s*\n/).map(p => el('p', {}, p.split('**').map((x, i) => i % 2 ? el('b', {}, x) : x)));
 const head = (title, small, right) => el('header', {}, el('div', {}, el('h1', {}, title), small && el('p', { class: 'dim' }, small)), right);
@@ -183,14 +183,14 @@ function feed(w, old = '') {   // the Muse summary, or his own topic
   const f = () => t.value.trim(), paste = navigator.clipboard?.readText && ib('copy', 'Paste', async () => { try { t.value = await navigator.clipboard.readText(); } catch { t.focus(); throw new Error('Hold the box and tap Paste'); } }, 'wide');
   return [t, paste, ib('pen', 'Write my script', async () => { if (f().length < 12) { t.focus(); throw new Error(w === 'dxb' ? 'Paste the summary first' : 'Add a little more first'); } await ask(w, f()); }, 'go wide'), byApp(w, f)].filter(Boolean);
 }
-const again = s => of(s) === 'dxb' ? sheet('New Muse summary', el('p', { class: 'dim' }, 'This replaces today\'s script.'), ...feed('dxb', s.facts)) : sheet('Another topic', el('p', { class: 'dim' }, 'This replaces today\'s script.'), ib('plan', 'Find another one on the web', () => ask('pro', ''), 'go wide'), el('p', {}, 'Or give your own topic:'), ...feed('pro'));
+const again = s => of(s) === 'dxb' ? sheet('Today\'s Muse summary', el('p', { class: 'dim' }, 'Your real numbers make the strongest episode. This replaces today\'s script.'), ...feed('dxb', s.facts)) : sheet('Another topic', el('p', { class: 'dim' }, 'This replaces today\'s script.'), ib('plan', 'Find another one on the web', () => ask('pro', ''), 'go wide'), el('p', {}, 'Or give your own topic:'), ...feed('pro'));
 function empty(w, s) {   // today, before there is a script
   const c = el('section', { class: 'card glass script' }), wait = s && (s.want === 'queued' || s.want === 'writing');
-  if (wait) c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, !S.mac ? 'Claude starts when your Mac is on.' : w === 'dxb' ? 'Claude is writing your script.' : 'Claude is checking what people are talking about today. This takes a few minutes.')), byApp(w, () => s.facts || ''));
+  if (wait) c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, !S.mac ? 'Claude starts when your Mac is on.' : (() => { const r = (S.runs || []).find(x => x.ref === 's' + s.n && onIt(x)); return r ? `${TEAM[r.agent][0]}: ${last(r)}` : 'Your team is starting on today\'s script. This takes a few minutes.'; })())), byApp(w, () => s.facts || ''));
   else {
     if (s?.want === 'failed') c.append(el('p', { class: 'warn' }, s.note || 'The script was not written. Try again.'));
     if (w === 'dxb') c.append(el('h2', {}, 'What happened in Dubai today?'), el('p', { class: 'dim' }, 'Paste the summary from Muse. Claude turns it into today\'s script.'), ...feed(w, s?.facts));
-    else c.append(el('h2', {}, 'What is everyone talking about?'), el('p', { class: 'dim' }, 'Every morning after 6, Claude checks the web and writes a script on the topic people care about most. Your Mac must be on.'), ib('plan', 'Find today\'s topic', () => ask('pro', ''), 'go wide'), ib('bulb', 'Use my own topic', () => sheet('Your topic', ...feed('pro')), 'wide'), byApp(w, () => ''));
+    else c.append(el('h2', {}, 'Today\'s script is on its way'), el('p', { class: 'dim' }, 'Early every morning your team researches, writes and checks a new script. Your Mac must be on.'), ib('plan', 'Find today\'s topic', () => ask('pro', ''), 'go wide'), ib('bulb', 'Use my own topic', () => sheet('Your topic', ...feed('pro')), 'wide'), byApp(w, () => ''));
   }
   return c;
 }
@@ -221,7 +221,7 @@ function script(s, hero) {
   if (busy) c.append(el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, S.mac ? 'Claude is writing a new version. This one stays until it is ready.' : 'Claude starts when your Mac is on.')));
   else if (s.note) c.append(el('p', { class: 'warn' }, s.note));
   c.append(again1); if (s.prev && !busy) c.append(ib('back', 'Bring back the last version', act('undo', { n: s.n }, 'The other version is back'), 'quiet'));
-  if (!busy && !s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? 'New Muse summary' : 'Another topic', () => again(s), 'quiet'));
+  if (!busy && !s.done && s.date === day(new Date())) c.append(ib('pen', of(s) === 'dxb' ? s.facts ? 'New Muse summary' : 'Add today\'s Muse summary' : 'Another topic', () => again(s), of(s) === 'dxb' && !s.facts ? 'wide' : 'quiet'));
   return c;
 }
 
@@ -350,6 +350,36 @@ function connect() {
     el('li', {}, el('strong', {}, 'Check'), el('span', {}, 'SHAI shows your account name when it works.'), ib('check', 'Check connection', async () => { await load(true); if (auto()) { shut?.(); toast('Connected to @' + S.insta.name); } else throw new Error(S.insta?.error || 'Not connected yet. A new key can take a minute.'); }, 'go wide'))));
 }
 
+// ---------- the team ----------
+const TEAM = {
+  analyst: ['Analyst', 'Reads how every reel performed', 'M4 20V10M10 20V4M16 20v-7M21 20H3'], strategist: ['Strategist', 'Decides the direction, caption, tags and time', 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
+  researcher: ['Researcher', 'Finds the topic and checks the facts', 'M10.5 4a6.5 6.5 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21'], writer: ['Writer', 'Writes the script and caption', 'M4 20l1-4L16 5l3 3L8 19zM13 20h7'],
+  critic: ['Script checker', 'Checks facts, hook and language', 'M6 3h8l4 4v14H6zM9 13l2.200 2.200L15.500 11'], editor: ['Editor', 'Cuts the reel in your approved style', 'M6 6l12 12M18 6 6 18M5 7.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 20.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  checker: ['Reel checker', 'Watches the finished reel for faults', 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z'], designer: ['Cover designer', 'Makes the Instagram cover', 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15.500 8.500h.01'],
+  publisher: ['Publisher', 'Sends reel and story to Buffer', 'M4 12l16-8-6 16-3-7z']
+};
+for (const [k, t] of Object.entries(TEAM)) ICON['a_' + k] = t[2];
+const ago = t => { const m = Math.round((Date.now() - new Date(t)) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : soft(new Date(t)); };
+const runsOf = a => (S.runs || []).filter(r => r.agent === a), onIt = r => r?.status === 'working' && Date.now() - new Date(r.log.at(-1)?.t || r.at) < 40 * 6e4, last = r => r?.log.at(-1)?.say || '';
+const state1 = r => !r ? ['Waiting', ''] : onIt(r) ? ['Working', 'hot'] : r.status === 'failed' ? ['Look here', 'bad'] : r.status === 'done' ? ['Done', 'vi'] : ['Waiting', ''];
+const face = (a, r) => el('span', { class: 'ico' + (onIt(r) ? ' spin' : '') }, icon('a_' + a));
+function member(a) {
+  const r = runsOf(a)[0], [t, c] = state1(r);
+  return el('button', { type: 'button', class: 'line agent', onclick: () => log(a) }, face(a, r), el('span', {}, el('strong', {}, TEAM[a][0]), el('span', { class: 'dim' }, r ? last(r) : TEAM[a][1]), r && el('span', { class: 'dim small' }, `${/^(day|s\d)/.test(r.ref) && !/^(Dubai|Trick)/.test(r.title) ? '' : r.title + ', '}${ago(r.ended_at || r.log.at(-1)?.t || r.at)}`)), el('span', { class: 'pill ' + c }, t));
+}
+const trail = r => el('ol', { class: 'trail' }, r.log.map(x => el('li', {}, el('span', { class: 'dim small' }, new Date(x.t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })), el('span', {}, x.say))));
+function log(a) {
+  const l = runsOf(a).slice(0, 12); sheet(TEAM[a][0], el('p', { class: 'dim' }, TEAM[a][1]), ...(l.length ? l.map(r => el('section', { class: 'card glass' }, el('div', { class: 'set' }, el('strong', {}, r.title), el('span', { class: 'dim small' }, soft(new Date(r.at)))), trail(r))) : [el('p', { class: 'empty' }, 'Nothing yet. Every job this agent does appears here.')]));
+}
+const path = id => { const l = (S.runs || []).filter(r => r.ref === id).slice().reverse(); return l.length ? el('details', { class: 'card glass' }, el('summary', {}, 'Who did what'), l.map(r => el('div', { class: 'did' }, el('div', { class: 'set' }, el('strong', {}, TEAM[r.agent]?.[0] || r.agent), el('span', { class: 'pill ' + state1(r)[1] }, state1(r)[0])), trail(r)))) : ''; };
+const NUM = [['views', 'views'], ['averageTimeWatched', 's watched'], ['shares', 'shares'], ['saves', 'saves'], ['follows', 'follows']];
+const numbers = m => NUM.filter(([k]) => m?.[k] != null).map(([k, t]) => k === 'averageTimeWatched' ? `${Math.round(m[k] * 10) / 10} s average watch` : `${Number(m[k]).toLocaleString('en-IN')} ${Number(m[k]) === 1 ? t.replace(/s$/, '') : t}`).join(', ');
+function direction(p) {   // today's plan, one series
+  const row = (a, b) => b && el('div', {}, el('strong', {}, a), el('p', { class: 'dim' }, b)); return [row('Topic', p.topic), row('First line', p.hook), row('Length and build', p.shape), row('Caption', p.caption), row('The one request', p.ask), row('Hashtags', (p.tags || []).join(' ')), row('Usual time', p.time && new Date(`2026-01-01T${p.time}`).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })), row('Why', p.why)];
+}
+const pilot = () => { const t = el('input', { type: 'checkbox', checked: S.autopilot, role: 'switch' }); t.onchange = () => api('autopilot', { on: t.checked }).then(() => { S.autopilot = t.checked; toast(t.checked ? 'Autopilot is on' : 'Autopilot is off. You approve each reel'); drawn = ''; draw(); }).catch(e => { t.checked = !t.checked; toast(e.message); });
+  return el('section', { class: 'card glass' }, el('label', { class: 'chk sw' }, el('span', {}, el('strong', {}, 'Autopilot'), el('span', { class: 'dim' }, S.autopilot ? 'You only film. Reels that pass every check post by themselves.' : 'Off. Each reel waits for your OK.')), t)); };
+
 // ---------- one reel ----------
 function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
@@ -365,11 +395,13 @@ function fix(v) {   // say what is wrong; Claude changes only that
 function detail(v) {
   const live = auto(), out = [back('reels', 'Reels'), head(v.title, null, pill(v)), steps(v)], s = S.scripts.find(x => x.n === v.script_n);
   if (v.error) out.push(el('p', { class: 'warn' }, v.error));
+  if (v.status === 'review' && v.team?.issues?.length) out.push(el('section', { class: 'note' }, el('strong', {}, 'The checker wants you to look at this'), v.team.issues.map(x => el('p', {}, x)), el('p', { class: 'dim' }, 'Approve it if it looks fine, or say what should change.')));
   const done = v.url && !BUSY.includes(v.status);
   if (done && v.rawUrl) { const box = el('div'), show = k => box.replaceChildren(tabs([['edit', 'Edited reel'], ['raw', 'Raw video']], k, show), el('video', { src: k === 'raw' ? v.rawUrl : v.url, poster: k === 'raw' ? null : v.img, controls: true, playsinline: true, preload: 'metadata' })); box.className = 'two'; show('edit'); out.push(box); }
   else if (done || v.rawUrl) out.push(!done && el('p', { class: 'dim' }, 'Your raw video'), el('video', { src: done ? v.url : v.rawUrl, poster: done ? v.img : null, controls: true, playsinline: true, preload: 'metadata' }));
   if (done && v.cover_ms && v.status !== 'posted') out.push(el('p', { class: 'dim' }, 'The picture above is your Instagram cover. To change it, tap Cover below and say what you want.'));
   if (!v.final && ['queued', 'working', 'review', 'approved', 'manual'].includes(v.status)) out.push(fix(v));
+  out.push(path(v.id));
   if (['review', 'approved'].includes(v.status)) {
     const cap = el('textarea', { id: 'cap', rows: 9, value: v.caption, maxlength: 2200 }), at = el('input', { type: 'datetime-local', value: local(v.post_at ? new Date(v.post_at) : slot()), 'aria-label': 'Date and time' }), reel = el('input', { type: 'checkbox', checked: v.post_reel }), story = el('input', { type: 'checkbox', checked: v.post_story });
     const chips = el('div', { class: 'chips' }), name = () => { const t = new Date(at.value); go1.querySelector('span').textContent = isNaN(t) ? 'Choose a time' : v.status === 'approved' ? (live ? 'Save for ' : 'Remind me: ') + soft(t) : (live ? 'Approve for ' : 'Set reminder: ') + soft(t); };
@@ -381,7 +413,7 @@ function detail(v) {
     }
     if (via()) {
       const send = async now => { await api('approve', { id: v.id, now, caption: cap.value, reel: reel.checked, story: story.checked }); toast(now ? 'Posting now' : 'Sent to Buffer. The time comes in a minute.'); await load(true); go('reels', v.id); };
-      out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')), el('section', { class: 'card glass' }, el('h3', {}, 'Post as'), el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), el('p', { class: S.insta.error ? 'warn' : 'dim' }, S.insta.error || 'Buffer picks the time from your posting times there.')));
+      out.push(el('section', { class: 'card glass' }, el('h3', {}, 'Caption'), cap, ib('copy', 'Copy caption', () => copy(cap.value, 'Caption'), 'quiet')), el('section', { class: 'card glass' }, el('h3', {}, 'Post as'), el('div', { class: 'row' }, el('label', { class: 'chk' }, reel, 'Reel'), el('label', { class: 'chk' }, story, 'Story')), el('p', { class: S.insta.error ? 'warn' : 'dim' }, S.insta.error || 'The strategist picks the best free time. You see it here once Buffer confirms it.')));
       if (v.final) out.push(newVersion(v, cap));
       out.push(el('section', { class: 'plain' }, ib('send', 'Post now', async b => { if (sure(b, 'Tap again to post now', 'Post now')) await send(true); }, 'quiet'), ...more(v)), el('div', { class: 'dock fixed' }, ib('check', 'Approve and send to Buffer', () => send(false), 'go wide')));
       return out;
@@ -395,7 +427,7 @@ function detail(v) {
     return out;
   }
   const c = el('section', { class: 'card glass' });
-  if (BUSY.includes(v.status)) c.append(el('p', {}, sub(v)), el('p', { class: 'dim' }, S.mac ? 'You can close the app. A notification comes when it is ready.' : 'Turn on your Mac to start the edit, or edit it in the Claude app now.'), S.mac ? '' : ib('chat', 'Edit in the Claude app', () => pick(f => handoff(s, f, '')), 'wide'));
+  if (BUSY.includes(v.status)) c.append(el('p', {}, sub(v)), el('p', { class: 'dim' }, S.mac ? S.autopilot ? 'You can close the app. Your team edits, checks and posts it, and tells you the time.' : 'You can close the app. A notification comes when it is ready.' : 'Turn on your Mac to start the edit, or edit it in the Claude app now.'), S.mac ? '' : ib('chat', 'Edit in the Claude app', () => pick(f => handoff(s, f, '')), 'wide'));
   if (v.status === 'uploading' && up?.job?.id !== v.id) c.append(el('p', {}, 'This upload did not finish. Delete it and upload the video again.'));
   if (v.status === 'manual') c.append(el('p', {}, 'Save the reel, copy the caption, then post both in Instagram.'), el('div', { class: 'row' }, v.save && el('a', { class: 'b', href: v.save }, icon('save'), el('span', {}, 'Save video')), ib('copy', 'Copy caption', () => copy(v.caption, 'Caption'))), ib('check', 'I posted it', act('posted', { id: v.id }, 'Marked as posted'), 'go wide'), btn('Choose another time', act('unschedule', { id: v.id }), 'quiet'));
   if (v.link) c.append(el('a', { class: 'b go wide', href: v.link, target: '_blank', rel: 'noopener' }, 'See it on Instagram'));
@@ -422,23 +454,31 @@ const SCREEN = {
     const v = open && S.videos.find(x => x.id === open); if (v) return detail(v); const l = mine(S.videos);
     return [...masthead(), head('Reels', l.length ? `${l.filter(x => x.status === 'posted').length} posted, ${l.filter(x => x.status === 'approved').length} scheduled` : null), progress(), l.length ? el('div', { class: 'grid' }, l.map(tile)) : el('div', { class: 'card glass' }, el('p', {}, 'Your reels appear here after you film or add a video.'), ib('plus', 'Create', plus, 'go wide'))];
   },
+  team() {
+    const p = S.strategy, w = world === 'dxb' ? 'dxb' : 'pro', st = (S.stats || []).filter(x => x.brand === w), busy = (S.runs || []).filter(onIt).length;
+    return [...masthead(), head('Your team', busy ? `${busy} working right now` : 'All jobs are done for now'), pilot(), !S.mac && el('p', { class: 'note' }, 'Your Mac is off. Research, scripts and editing start when it is on.'),
+      el('section', { class: 'list glass' }, Object.keys(TEAM).map(member)),
+      el('h2', { class: 'gap' }, 'Today\'s plan'), p ? el('section', { class: 'card glass plan' }, el('p', {}, p.summary), p.date !== day(new Date()) && el('p', { class: 'dim' }, `Made on ${date(p.date)}`), direction(p[w] || {}), p.test && el('div', {}, el('strong', {}, 'Today\'s test'), el('p', { class: 'dim' }, p.test)), p.sources?.length && el('div', { class: 'ask' }, p.sources.map(x => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.title || new URL(x.url).hostname)))) : el('p', { class: 'empty' }, 'The strategist makes the plan early every morning.'),
+      el('h2', { class: 'gap' }, 'Results'), p?.learned?.length ? el('ul', { class: 'card glass learned' }, p.learned.map(x => el('li', {}, x))) : null,
+      st.length ? el('section', { class: 'list glass' }, st.map(x => el(/^https:\/\/(www\.)?instagram\.com\//.test(x.link || '') ? 'a' : 'div', { class: 'line res', href: x.link, target: '_blank', rel: 'noopener noreferrer' }, el('span', {}, el('strong', {}, x.title), el('span', { class: 'dim' }, numbers(x.m) || 'Numbers come about a day after posting'))))) : el('p', { class: 'empty' }, 'Results appear here about a day after a reel is posted through Buffer.')];
+  },
   roam() { return [...masthead(), el('section', { class: 'soon' }, el('h1', {}, 'ROAM'), el('p', {}, 'Travel reels, with their own look, map-style titles and music.'), el('span', { class: 'pill' }, 'Coming soon'))]; },
   settings() {
     const time = (w, name) => { const t = el('input', { type: 'time', value: S.times?.[w] || S.time }); t.onchange = () => api('settime', { time: t.value, brand: w }).then(() => { toast('Saved'); return load(); }).catch(e => toast(e.message)); return el('label', {}, name, t); };
     const line = (a, b, good) => el('div', { class: 'set' }, el('span', {}, a), el('span', { class: good ? 'good' : 'dim' }, b)), bell = !canNotify() && 'Notification' in window && Notification.permission === 'granted';
     return [back('today', 'Today'), head('Settings'), setup(), el('section', { class: 'card glass' }, line('Your Mac', S.mac ? 'On' : 'Off', S.mac), line('Instagram', S.insta?.name ? '@' + S.insta.name : 'Not connected', S.insta?.name), !auto() && ib('link', 'Turn on auto-posting', connect, 'go wide'), line('Notifications', bell ? 'On' : 'Off', bell), S.insta?.error && el('p', { class: 'warn' }, S.insta.error), S.insta?.type && !/BUSINESS/i.test(S.insta.type) && el('p', { class: 'dim' }, 'Stories post by themselves only from a Business account. Switch the type in Instagram settings.')),
-      via() ? el('section', { class: 'card glass' }, el('h3', {}, 'Posting times'), el('p', { class: 'dim' }, 'Buffer decides. Set the days and times in Buffer: Channels, shrey.ai.dev, Posting schedule.'), ext('Open Buffer', 'https://publish.buffer.com')) : el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
+      via() ? el('section', { class: 'card glass' }, el('h3', {}, 'Posting times'), el('p', { class: 'dim' }, 'Your strategist chooses the time for each reel. To move one, drag it in Buffer.'), ext('Open Buffer', 'https://publish.buffer.com')) : el('section', { class: 'card glass' }, el('h3', {}, 'Usual posting time'), time('pro', 'PROMPTOPIA'), time('dxb', 'DXB LAB')),
       el('section', { class: 'plain' }, ib('copy', 'Copy access code', () => copy(key, 'Access code'), 'quiet'), btn('Sign out', b => { if (!sure(b, 'Tap again to sign out', 'Sign out')) return; store.set('key', null); store.set('push', null); key = S = null; login(); }, 'quiet danger'))];
   }
 };
 function draw() {
   if (!S) return; const v = open && view === 'reels' && S.videos.find(x => x.id === open); if (v) world = of(v); document.body.dataset.world = world;
-  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error, x.post_at]), S.scripts.map(x => [x.done, x.want, x.title, x.text, x.caption, x.note, !!x.prev]), S.mac, S.insta, S.times], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
+  const sig = JSON.stringify([day(new Date()), world, view, open, sel, up?.title, up?.stopped, !!up, v || S.videos.map(x => [x.id, x.title, x.status, x.step, x.version, x.error, x.post_at]), S.scripts.map(x => [x.done, x.want, x.title, x.text, x.caption, x.note, !!x.prev]), S.mac, S.insta, S.times, S.autopilot, S.strategy?.at, view === 'team' ? [(S.runs || []).map(r => [r.id, r.status, r.log.length]), (S.stats || []).map(x => x.m), Math.floor(Date.now() / 6e4)] : [(S.runs || []).filter(onIt).map(r => [r.id, r.log.length])]], (k, x) => ['url', 'save', 'img', 'updated_at'].includes(k) ? undefined : x);
   if (sig === drawn) return; const a = document.activeElement; if (drawn && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return;
   const vid = app.querySelector('video'); if (drawn && vid && !vid.paused) return; drawn = sig;
   const n = waiting(world), tabOf = (k, t, i) => el('button', { type: 'button', 'aria-current': view === k && 'page', onclick: () => go(k) }, icon(i), el('span', {}, t), k === 'reels' && n ? el('i', { 'aria-label': n + ' waiting' }, String(n)) : null);
   $('nav').hidden = world === 'roam'; document.body.classList.toggle('deep', !!v && ['review', 'approved'].includes(v.status));
-  $('nav').replaceChildren(el('div', { class: 'glass' }, tabOf('today', 'Today', 'today'), tabOf('reels', 'Reels', 'reels')), el('button', { type: 'button', class: 'plus', 'aria-label': 'Create', onclick: plus }, icon('plus')));
+  $('nav').replaceChildren(el('div', { class: 'glass' }, tabOf('today', 'Today', 'today'), tabOf('reels', 'Reels', 'reels'), tabOf('team', 'Team', 'team')), el('button', { type: 'button', class: 'plus', 'aria-label': 'Create', onclick: plus }, icon('plus')));
   app.replaceChildren(...SCREEN[view]().flat(3).filter(x => x != null && x !== false));
 }
 async function load(now) { S = await api('state'); if (now) { drawn = ''; document.activeElement?.blur?.(); } draw(); }
