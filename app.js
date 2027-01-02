@@ -356,7 +356,7 @@ function slot(n = 0) {   // next free days at this series' usual time
   for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
 const newVersion = (v, cap) => el('section', { class: 'card glass' }, el('h3', {}, 'Want something different?'), el('p', { class: 'dim' }, 'This reel was edited in the Claude app. Ask for the change in that chat, then add the new version here.'), ib('up', 'Add new version', () => pick(f => start(f, { title: v.title, caption: cap.value, script: v.script_n, brand: of(v), final: true })), 'wide'));
-const FIXES = ['Edit it again from scratch', 'Captions are missing', 'Empty part at the start', 'Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
+const FIXES = ['Cover:', 'Edit it again from scratch', 'Captions are missing', 'Empty part at the start', 'Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
 function fix(v) {   // say what is wrong; Claude changes only that
   const busy = BUSY.includes(v.status), t = el('textarea', { id: 'chg', rows: 3, maxlength: 3000, placeholder: 'For example: at 0:05 my voice is cut, keep that line' });
   return el('section', { class: 'card glass' }, el('h3', {}, 'What should change?'), v.next && el('p', { class: 'ask' }, 'Next: ' + v.next), el('div', { class: 'chips' }, FIXES.map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + '. ' : '') + x + (x.endsWith(':') ? ' ' : ''); t.focus(); } }, x))), t,
@@ -368,6 +368,7 @@ function detail(v) {
   const done = v.url && !BUSY.includes(v.status);
   if (done && v.rawUrl) { const box = el('div'), show = k => box.replaceChildren(tabs([['edit', 'Edited reel'], ['raw', 'Raw video']], k, show), el('video', { src: k === 'raw' ? v.rawUrl : v.url, poster: k === 'raw' ? null : v.img, controls: true, playsinline: true, preload: 'metadata' })); box.className = 'two'; show('edit'); out.push(box); }
   else if (done || v.rawUrl) out.push(!done && el('p', { class: 'dim' }, 'Your raw video'), el('video', { src: done ? v.url : v.rawUrl, poster: done ? v.img : null, controls: true, playsinline: true, preload: 'metadata' }));
+  if (done && v.cover_ms && v.status !== 'posted') out.push(el('p', { class: 'dim' }, 'The picture above is your Instagram cover. To change it, tap Cover below and say what you want.'));
   if (!v.final && ['queued', 'working', 'review', 'approved', 'manual'].includes(v.status)) out.push(fix(v));
   if (['review', 'approved'].includes(v.status)) {
     const cap = el('textarea', { id: 'cap', rows: 9, value: v.caption, maxlength: 2200 }), at = el('input', { type: 'datetime-local', value: local(v.post_at ? new Date(v.post_at) : slot()), 'aria-label': 'Date and time' }), reel = el('input', { type: 'checkbox', checked: v.post_reel }), story = el('input', { type: 'checkbox', checked: v.post_story });

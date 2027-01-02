@@ -146,7 +146,7 @@ async function viaBuffer(v: Row) {
     if (n?.status !== "ready") return; g.ready = true; await put();
   }
   const kinds = ([["reel", v.post_reel], ["story", v.post_story]] as const).filter(([, on]) => on).map(([k]) => k);
-  const post = (k: string, mode: string, dueAt?: string): Row => ({ channelId: c.id, schedulingType: "automatic", mode, ...(dueAt ? { dueAt } : {}), needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } });
+  const post = (k: string, mode: string, dueAt?: string): Row => ({ channelId: c.id, schedulingType: "automatic", mode, ...(dueAt ? { dueAt } : {}), needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset, ...(k === "reel" && v.cover_ms ? { metadata: { thumbnailOffset: v.cover_ms } } : {}) } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } });
   for (const k of kinds) {
     const s = g[k] ??= {}, first = k === kinds[0], live = g.now || !first; if (s.id) continue;
     const timed = async (due: string | null) => {
@@ -339,7 +339,7 @@ const act: Record<string, (b: Row) => Promise<unknown>> = {
   async put(b) { const v = await video(b.id), n = v.version + 1, f = async (p: string) => ({ path: p, url: await upUrl(p) }); return { video: await f(`out/${v.id}/v${n}.mp4`), thumb: await f(`out/${v.id}/v${n}.jpg`) }; },
   async ready(b) {
     const v = await video(b.id), n = v.version + 1, old = [v.preview, v.thumb].filter(Boolean);
-    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, caption: cap || v.caption, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
+    const cap = str(b.caption, 2200); await move(v.id, ["working"], { status: "review", step: "Ready for you", version: n, preview: `out/${v.id}/v${n}.mp4`, thumb: `out/${v.id}/v${n}.jpg`, cover_ms: Number.isInteger(b.cover) && b.cover > 0 && b.cover < 6e5 ? b.cover : null, caption: cap || v.caption, ...(v.title === NEW && str(b.title, 60) ? { title: str(b.title, 60) } : {}), feedback: null, error: null });
     if (old.length) await media.remove(old);
     if (v.raw.next) { ok(await db.from("videos").update({ status: "queued", step: "Applying your note", feedback: v.raw.next, raw: { ...v.raw, next: null } }).eq("id", v.id)); return {}; }
     await notify("Your reel is ready", `${v.title === NEW && b.title ? str(b.title, 60) : v.title}. Tap to approve or change it.`, v.id); return {};
