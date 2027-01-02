@@ -121,7 +121,8 @@ async function channel() {   // looked up once, then once a day, because Buffer 
     const all: Row[] = []; for (const o of (await gql(Q.orgs)).account.organizations as Row[]) all.push(...((await gql(Q.channels, { o: o.id })).channels as Row[]).filter((x) => x.service === "instagram").map((x) => ({ ...x, org: o.id })));
     const x = all.find((a) => a.name === "shrey.ai.dev") ?? (all.length === 1 ? all[0] : null);
     if (!x) throw new Error(all.length ? "Buffer has several Instagram accounts. Connect shrey.ai.dev there." : "The key works. Now connect your Instagram account in Buffer.");
-    if (x.isDisconnected || x.isLocked) throw new Error("Instagram is disconnected in Buffer. Open Buffer and reconnect it.");
+    if (x.isLocked) throw new Error(`Buffer has locked @${x.name}. Open Buffer, Channels, and unlock it or remove extra channels.`);
+    if (x.isDisconnected) throw new Error(`Buffer lost its connection to @${x.name}. Open Buffer, Channels, and tap Reconnect.`);
     const v = { h, at: Date.now(), id: x.id, org: x.org, name: x.name }; await set("buffer", v); return v;
   } catch (e) { await set("buffer", { h, at: Date.now(), error: (e as Error).message }); throw e; }
 }
