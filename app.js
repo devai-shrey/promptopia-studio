@@ -355,7 +355,7 @@ function slot(n = 0) {   // next free days at this series' usual time
   const v0 = S.videos.find(v => v.id === open), w = v0 ? of(v0) : world, [h, m] = (S.times?.[w] || S.time).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); const taken = new Set(S.videos.filter(v => of(v) === w && ['approved', 'posting'].includes(v.status) && v.id !== open).map(v => day(new Date(v.post_at))));
   for (let k = 0; ; d.setDate(d.getDate() + 1)) if (d > Date.now() + 6e5 && !taken.has(day(d)) && k++ === n) return d;
 }
-const FIXES = ['Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
+const FIXES = ['Edit it again from scratch', 'Captions are missing', 'Empty part at the start', 'Music is too loud', 'My voice is missing at the start', 'A line is missing', 'Fix a caption word:', 'Shorter hook', 'More effects', 'Calmer effects', 'Different music'];
 function fix(v) {   // say what is wrong; Claude changes only that
   const busy = BUSY.includes(v.status), t = el('textarea', { id: 'chg', rows: 3, maxlength: 3000, placeholder: 'For example: at 0:05 my voice is cut, keep that line' });
   return el('section', { class: 'card glass' }, el('h3', {}, 'What should change?'), v.next && el('p', { class: 'ask' }, 'Next: ' + v.next), el('div', { class: 'chips' }, FIXES.map(x => el('button', { type: 'button', onclick: () => { t.value = (t.value.trim() ? t.value.trim() + '. ' : '') + x + (x.endsWith(':') ? ' ' : ''); t.focus(); } }, x))), t,
