@@ -146,21 +146,32 @@ async function viaBuffer(v: Row) {
     if (n?.status !== "ready") return; g.ready = true; await put();
   }
   const kinds = ([["reel", v.post_reel], ["story", v.post_story]] as const).filter(([, on]) => on).map(([k]) => k);
+  const post = (k: string, mode: string, dueAt?: string): Row => ({ channelId: c.id, schedulingType: "automatic", mode, ...(dueAt ? { dueAt } : {}), needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } });
   for (const k of kinds) {
     const s = g[k] ??= {}, first = k === kinds[0], live = g.now || !first; if (s.id) continue;
     const timed = async (due: string | null) => {
-      if (live || !due || g.due === due) return; const moved = !!g.due; g.due = due; await put({ post_at: due, step: "Scheduled by Buffer" });
+      if (live || !due) return; const moved = !!g.due && g.due !== due, fresh = g.due !== due; if (fresh) { g.due = due; await put({ post_at: due, step: "Scheduled by Buffer" }); }
+      if (k === "reel" && kinds.includes("story") && (fresh || !g.story?.p && !g.story?.asked && !g.story?.no)) {   // the story waits in Buffer too, one minute after the reel; if this fails it goes out right after the reel instead
+        const y = g.story ??= {}, at = new Date(Math.max(Date.parse(due), Date.now()) + 6e4).toISOString();
+        try {
+          if (y.p) { const x = (await gql(Q.drop, { id: y.p })).deletePost; if (x.message) throw new Error(x.message); delete y.p; delete y.asked; }
+          if (!y.asked) { y.asked = true; await put(); const z = (await gql(Q.create, { input: post("story", "customScheduled", at) })).createPost; if (z.post) { y.p = z.post.id; y.t = Date.parse(at); } else { delete y.asked; y.no = str(z.message, 200); } }
+        } catch (e) { const m = (e as Error).message; console.error("story", m); if (/^(Buffer: |Buffer did|The Buffer key)/.test(m)) { delete y.asked; y.no = m; } }
+        await put();
+      }
+      if (!fresh) return;
       await notify(moved ? "Buffer changed the time" : "Buffer scheduled your reel", `${v.title}: ${clock(due)}`, v.id);
     };
     if (!s.p) {
       if (!live && c.paused) throw new Error("The queue is paused in Buffer. Open Buffer and resume it.");
       const unsure = new Error(`Buffer did not confirm the ${k}. Look in Buffer and on Instagram first. Tap Try again only if it is not there.`);   // never post twice
       if (s.asked) throw unsure; s.asked = true; await put();
-      const d = (await gql(Q.create, { input: { channelId: c.id, schedulingType: "automatic", mode: live ? "shareNow" : "addToQueue", needsApproval: false, text: k === "reel" ? v.caption : "", assets: [{ video: { id: g.asset } }], metadata: { instagram: { type: k, shouldShareToFeed: k === "reel" } } } }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await put(); throw e; })).createPost;
+      const d = (await gql(Q.create, { input: post(k, live ? "shareNow" : "addToQueue") }).catch(async (e) => { if (!/^(Buffer: |Buffer did|The Buffer key)/.test(e.message)) throw unsure; delete s.asked; await put(); throw e; })).createPost;
       if (!d.post) { delete s.asked; await put(); throw new Error(`Buffer, ${k}: ` + str(d.message, 300)); }
       s.p = d.post.id; s.t = g.seen = Date.now(); await put(live ? { status: "posting", step: `Posting the ${k}` } : {}); await timed(d.post.dueAt); return;
     }
     const q = (await gql(Q.post, { id: s.p }).catch((e) => { if (e.message === "gone") return { post: null }; throw e; })).post; g.seen = Date.now();
+    if (!q && !first) { s.id = "removed in Buffer"; await put(); continue; }   // he took the story out himself
     if (!q) { if (live) throw new Error(`The ${k} was removed in Buffer.`); await put({ status: "review", step: "Ready for you", post_at: null, ig: null }); await notify("Removed in Buffer", `${v.title} is back in SHAI for you to approve.`, v.id); return; }
     if (q.status === "sent") { s.id = s.p; if (k === "reel" && /^https:\/\/(www\.)?instagram\.com\//.test(q.externalLink ?? "")) g.link = q.externalLink; await put(); continue; }
     if (q.status === "error") { s.bad = true; await put(); throw new Error(`Instagram refused the ${k}: ` + str(q.error?.message, 300)); }
