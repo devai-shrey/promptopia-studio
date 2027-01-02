@@ -216,7 +216,7 @@ function script(s, hero) {
 
 // ---------- add a video, with or without the Mac ----------
 function add(s, file) {
-  const notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' }), m = () => meta(s, notes.value), use = f => file ? f(file) : pick(f);
+  const notes = el('textarea', { rows: 2, placeholder: 'For example: keep the pause after the first line' }), m = () => meta(s, notes.value), use = f => file ? f(file) : pick(x => vet(s, x, f));
   sheet(file ? 'Who edits this take?' : 'Add your video', s && el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
     choice('mac', 'Edit on my Mac', S.mac ? 'Mac is on. Upload and you are done' : 'Mac is off. It starts when the Mac is back', () => use(f => start(f, m()))),
     choice('chat', 'Edit in the Claude app', 'No Mac needed. Sends your video and the prompt', () => use(f => handoff(s, f, notes.value))),
@@ -255,9 +255,9 @@ function plus() {
 const shoot = s => sheet('Film', el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
   el('ol', { class: 'how' },
     el('li', {}, el('strong', {}, 'Copy the script'), ib('copy', 'Copy script', () => copy(plain(s.text), 'Script'), 'go wide')),
-    el('li', {}, el('strong', {}, 'Film in your Teleprompter app'), el('span', {}, 'Open it on your iPhone, paste the script and record. Keep Bluetooth off so it uses the iPhone\'s own microphone.')),
+    el('li', {}, el('strong', {}, 'Film in Teleprompter for Video'), el('span', {}, 'Turn Bluetooth off first. Paste the script and use the front camera, 1080p, 30 frames.'), ext('Open Teleprompter for Video', 'https://apps.apple.com/in/app/id1139307843')),
     el('li', {}, el('strong', {}, 'Bring the video back'), el('span', {}, 'Save it to Photos, then add it here.'), ib('up', 'Add my video', () => add(s), 'wide'))),
-  ib('cam', 'Film inside SHAI instead', () => film(s), 'quiet'), el('p', { class: 'dim' }, 'Quicker, but your voice can sound duller.'));
+  el('p', { class: 'dim' }, 'SHAI checks your voice before it uploads, so a bad recording never reaches the edit.'));
 
 // camera and prompter in one
 function film(s) {
@@ -306,7 +306,13 @@ async function take(f) {   // after filming: was the voice recorded clearly?
   for (let i = 0; i + h <= d.length; i += h) { let q = 0; for (let k = i; k < i + h; k += 4) q += d[k] * d[k]; db.push(10 * Math.log10(q * 4 / h + 1e-9)); }
   const o = new C(1, d.length, a.sampleRate), n = o.createBufferSource(), hp = o.createBiquadFilter(), hp2 = o.createBiquadFilter(); n.buffer = a; hp.type = hp2.type = 'highpass'; hp.frequency.value = hp2.frequency.value = 2400; n.connect(hp).connect(hp2).connect(o.destination); n.start();
   const hi = (await o.startRendering()).getChannelData(0); let x = 0, y = 0; for (let i = 0; i < d.length; i += 3) { x += hi[i] * hi[i]; y += d[i] * d[i]; }
-  return quiet(db) || (10 * Math.log10((x + 1e-9) / (y + 1e-9)) < -23 ? 'Your voice sounds muffled. Turn off Bluetooth, keep the phone closer and film again, or use your teleprompter app.' : '');
+  return quiet(db) || (10 * Math.log10((x + 1e-9) / (y + 1e-9)) < -23 ? 'Your voice sounds muffled. Turn off Bluetooth, keep the phone closer and film again.' : '');
+}
+function vet(s, f, go) {   // a video he adds: stop before the upload if the voice is bad
+  let off = false; const box = sheet('Checking your voice', el('div', { class: 'writing' }, el('i', { class: 'orb spin' }), el('p', {}, 'This takes a few seconds.'))), t = setTimeout(() => next(''), 20000), mine = shut;
+  const next = w => { if (off) return; off = true; clearTimeout(t); if (!box.isConnected) return; mine(); if (!w) return go(f);
+    sheet('Your voice is not clear', el('p', { class: 'warn', role: 'alert' }, w), el('video', { src: URL.createObjectURL(f), controls: true, playsinline: true }), s?.text && ib('cam', 'Film again', () => shoot(s), 'go wide'), ib('check', 'Use it anyway', () => { shut?.(); go(f); }, 'wide')); };
+  take(f).then(next).catch(() => next(''));
 }
 function review(s, f) {
   const note = el('p', { class: 'dim', role: 'status' }, 'Checking your voice...'); take(f).then(w => { note.textContent = w || 'Your voice sounds clear.'; note.className = w ? 'warn' : 'dim'; }).catch(() => { note.textContent = 'Play a few seconds to check your voice.'; });
