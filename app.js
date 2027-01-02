@@ -318,7 +318,7 @@ function review(s, f) {
 const ext = (t, href) => el('a', { class: 'b wide', href, target: '_blank', rel: 'noopener' }, t);
 function connect() {
   sheet('Turn on auto-posting', el('p', {}, 'Free, with Buffer. Do this once, about 5 minutes. Then approved reels and stories post by themselves.'), el('ol', { class: 'how' },
-    el('li', {}, el('strong', {}, 'Make a free Buffer account'), el('span', {}, 'Choose the Free plan. No card is needed.'), ext('Open Buffer', 'https://buffer.com/signup')),
+    el('li', {}, el('strong', {}, 'Make a free Buffer account'), el('span', {}, 'Choose the Free plan.'), ext('Open Buffer', 'https://buffer.com/signup')),
     el('li', {}, el('strong', {}, 'Connect Instagram there'), el('span', {}, 'In Buffer: Channels, then Instagram. Log in as shrey.ai.dev. It must be a Business or Creator account.')),
     el('li', {}, el('strong', {}, 'Create a key'), el('span', {}, 'In Buffer: Settings, then API. Create a personal key with all permissions and copy it.'), ext('Open Buffer API settings', 'https://publish.buffer.com/settings/api')),
     el('li', {}, el('strong', {}, 'Save the key in Supabase'), el('span', {}, 'Name: BUFFER_API_KEY. Value: paste the key. Never send the key to anyone or paste it in a chat.'), ib('copy', 'Copy the name', () => copy('BUFFER_API_KEY', 'Name'), 'wide'), ext('Open Supabase secrets', 'https://supabase.com/dashboard/project/nfnsbgjemhpnasnzsawn/functions/secrets')),
