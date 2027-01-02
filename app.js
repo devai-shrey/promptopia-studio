@@ -254,10 +254,18 @@ function plus() {
 // A real phone app records the voice in full quality, which a web page cannot promise, so that way comes first.
 const shoot = s => sheet('Film', el('p', { class: 'dim' }, `${tag(s)} ${s.title}`),
   el('ol', { class: 'how' },
-    el('li', {}, el('strong', {}, 'Copy the script'), ib('copy', 'Copy script', () => copy(plain(s.text), 'Script'), 'go wide')),
-    el('li', {}, el('strong', {}, 'Film in Teleprompter for Video'), el('span', {}, 'Turn Bluetooth off first. Paste the script and use the front camera, 1080p, 30 frames.'), ext('Open Teleprompter for Video', 'https://apps.apple.com/in/app/id1139307843')),
+    el('li', {}, el('strong', {}, 'Open your teleprompter'), el('span', {}, 'The script is copied too. Turn Bluetooth off, paste the script and film.'), ib('cam', 'Copy script and open app', async () => { await copy(plain(s.text), 'Script'); store.get('tp') ? runTp() : setTp(s); }, 'go wide')),
     el('li', {}, el('strong', {}, 'Bring the video back'), el('span', {}, 'Save it to Photos, then add it here.'), ib('up', 'Add my video', () => add(s), 'wide'))),
-  el('p', { class: 'dim' }, 'SHAI checks your voice before it uploads, so a bad recording never reaches the edit.'));
+  el('p', { class: 'dim' }, 'SHAI checks your voice before it uploads.'), store.get('tp') && ib('gear', 'App does not open?', () => setTp(s), 'quiet'));
+const runTp = () => { location.href = 'shortcuts://run-shortcut?name=Teleprompter'; };   // a web page cannot open this app directly, an iPhone shortcut can
+function setTp(s) {
+  store.set('tp', null);
+  sheet('Let SHAI open the app', el('p', {}, 'The iPhone needs a small shortcut for this. Do it once, about 1 minute.'), el('ol', { class: 'how' },
+    el('li', {}, el('strong', {}, 'Make a new shortcut'), el('a', { class: 'b wide', href: 'shortcuts://create-shortcut' }, 'Open Shortcuts')),
+    el('li', {}, el('strong', {}, 'Add the action Open App'), el('span', {}, 'Search for "Open App", tap it, then tap the word App and choose Teleprompter for Video.')),
+    el('li', {}, el('strong', {}, 'Name it exactly Teleprompter'), el('span', {}, 'Tap the name at the top, choose Rename, type Teleprompter and tap Done.')),
+    el('li', {}, el('strong', {}, 'Test it here'), ib('cam', 'Open my teleprompter', () => { store.set('tp', '1'); runTp(); shoot(s); }, 'go wide'))));
+}
 
 // camera and prompter in one
 function film(s) {
