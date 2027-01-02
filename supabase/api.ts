@@ -172,7 +172,9 @@ async function tick() {
     // the full-quality reel stays on the Mac; the online copy goes 7 days after posting, to stay inside the free storage
     for (const v of ok(await db.from("videos").select("id,preview,raw").eq("status", "posted").not("preview", "is", null).lt("posted_at", new Date(Date.now() - 7 * 864e5).toISOString()).limit(20)) as Row[]) { await media.remove([v.preview, v.raw?.view].filter(Boolean)); await db.from("videos").update({ preview: null, raw: { ...v.raw, view: null } }).eq("id", v.id); }
   }
-  return { ok: true };
+  // says whether posting is connected; names only, never a key
+  let posting = "no key"; if (bkey()) posting = await channel().then((c) => "@" + c.name, (e) => (e as Error).message);
+  return { ok: true, posting, names: Object.keys(Deno.env.toObject()).filter((n) => /buff|insta/i.test(n)).map((n) => JSON.stringify(n)) };
 }
 
 // ---------- actions ----------
